@@ -7,6 +7,7 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 import joblib
+from model_service import predict_next_month, detect_unusual_transaction
 
 # ============================================================
 # FINORA | Separate Kaggle Dataset Intelligence + Personal Finance
@@ -219,13 +220,37 @@ def user_db_path(username):
     safe_id = hashlib.sha256(username.encode()).hexdigest()[:24]
     return USER_DB_DIR / f"user_{safe_id}.db"
 
+
 def init_user_db(username):
     with connect(user_db_path(username)) as con:
+
+        # Personal transactions
         con.execute("""CREATE TABLE IF NOT EXISTS transactions (
-            transaction_id TEXT PRIMARY KEY, date TEXT NOT NULL,
-            transaction_type TEXT NOT NULL CHECK(transaction_type IN ('income','expense')),
-            category TEXT NOT NULL, amount_inr REAL NOT NULL CHECK(amount_inr > 0),
-            payment_mode TEXT, location TEXT, notes TEXT)""")
+            transaction_id TEXT PRIMARY KEY,
+            date TEXT NOT NULL,
+            transaction_type TEXT NOT NULL
+                CHECK(transaction_type IN ('income','expense')),
+            category TEXT NOT NULL,
+            amount_inr REAL NOT NULL CHECK(amount_inr > 0),
+            payment_mode TEXT,
+            location TEXT,
+            notes TEXT
+        )""")
+
+        # Overall monthly budgets
+        con.execute("""CREATE TABLE IF NOT EXISTS monthly_budgets (
+            month TEXT PRIMARY KEY,
+            amount REAL NOT NULL CHECK(amount > 0)
+        )""")
+
+        # Category-wise monthly budgets
+        con.execute("""CREATE TABLE IF NOT EXISTS category_budgets (
+            month TEXT NOT NULL,
+            category TEXT NOT NULL,
+            amount REAL NOT NULL CHECK(amount > 0),
+            PRIMARY KEY (month, category)
+        )""")
+
 
 def load_user_data(username):
     init_user_db(username)
@@ -243,6 +268,56 @@ def delete_user_transaction(username, transaction_id):
         con.execute("DELETE FROM transactions WHERE transaction_id=?", (transaction_id,))
 
 init_auth()
+
+# Save overall monthly budget
+def save_monthly_budget(username, month, amount):
+    init_user_db(username)
+
+    with connect(user_db_path(username)) as con:
+        con.execute(
+            """INSERT OR REPLACE INTO monthly_budgets
+            (month, amount) VALUES (?, ?)""",
+            (month, amount)
+        )
+
+
+# Save category-wise budget
+def save_category_budget(username, month, category, amount):
+    init_user_db(username)
+
+    with connect(user_db_path(username)) as con:
+        con.execute(
+            """INSERT OR REPLACE INTO category_budgets
+            (month, category, amount) VALUES (?, ?, ?)""",
+            (month, category, amount)
+        )
+
+
+# Load saved budgets
+def load_budgets(username):
+    init_user_db(username)
+
+    with connect(user_db_path(username)) as con:
+        monthly = pd.read_sql_query(
+            "SELECT month, amount FROM monthly_budgets",
+            con
+        )
+
+        category = pd.read_sql_query(
+            "SELECT month, category, amount FROM category_budgets",
+            con
+        )
+
+    monthly_budgets = dict(
+        zip(monthly["month"], monthly["amount"])
+    )
+
+    category_budgets = {
+        (row["month"], row["category"]): row["amount"]
+        for _, row in category.iterrows()
+    }
+
+    return monthly_budgets, category_budgets
 
 # --------------------------- COMMON HELPERS ---------------------------
 def money(value): return f"₹{float(value):,.0f}"
@@ -323,7 +398,7 @@ if st.session_state.logged_in_user is None:
 current_user = st.session_state.logged_in_user
 init_user_db(current_user)
 user_df = load_user_data(current_user)
-
+username = st.session_state.logged_in_user
 # --------------------------- SIDEBAR NAV ---------------------------
 st.sidebar.markdown("<div style='font-size:28px;font-weight:800;font-family:Space Grotesk'>💎 FINORA</div><div style='font-size:10px;letter-spacing:1.2px;opacity:.8'>FINANCE INTELLIGENCE SUITE</div>", unsafe_allow_html=True)
 st.sidebar.divider()
@@ -571,27 +646,495 @@ else:
         st.plotly_chart(chart_layout(px.bar(summary,x="Type",y="Amount",color="Type",color_discrete_map={"Income":"#21C7D9","Expenses":"#F36AA8"})),use_container_width=True)
         if total_i>0: st.metric("Savings rate",f"{balance/total_i*100:.1f}%")
         else: st.info("Add income transactions to calculate a savings rate.")
+    
+    
     elif page == "Budget Planner":
-        hero("Personal Budget Planner", "Set monthly category limits and compare them with your actual spending.")
-        if ue.empty: empty_state("Add expenses before planning your budget.")
+        hero(
+            "Personal Budget Planner",
+            "Manage monthly budgets with permanent SQLite storage."
+        )
+
+        if ue.empty:
+            empty_state("Add expenses before planning your budget.")
+
         else:
-            categories=sorted(ue.category.dropna().unique().tolist())
-            with st.form("budget_form"):
-                month_options=sorted(ue.date.dropna().dt.to_period("M").astype(str).unique().tolist())
-                selected_month=st.selectbox("Month",month_options,index=len(month_options)-1)
-                budget_category=st.selectbox("Category",categories)
-                budget_limit=st.number_input("Monthly budget (₹)",min_value=1.0,value=5000.0,step=500.0)
-                set_budget=st.form_submit_button("Check budget")
-            if set_budget: st.session_state["budget_check"]=(selected_month,budget_category,budget_limit)
-            if "budget_check" in st.session_state:
-                m,catg,lim=st.session_state["budget_check"]
-                actual=ue[ue.date.dt.to_period("M").astype(str).eq(m)&ue.category.eq(catg)].amount_inr.sum()
-                used=actual/lim*100
-                a,b=st.columns(2); a.metric("Spent",money(actual)); b.metric("Budget used",f"{used:.1f}%")
-                st.progress(min(used/100,1.0))
-                if actual>lim: st.error(f"You are over budget by {money(actual-lim)}.")
-                else: st.success(f"You have {money(lim-actual)} remaining in this category.")
-            st.caption("Budget limits are entered for this session; transaction history remains stored in your private user database.")
+            # Load saved budgets
+            monthly_budgets, category_budgets = load_budgets(username)
+
+            categories = sorted(
+                ue.category.dropna().unique().tolist()
+            )
+
+            # Month options
+            month_options = sorted(
+                set(
+                    ue.date.dropna().dt.to_period("M").astype(str).tolist()
+                    + list(monthly_budgets.keys())
+                    + [m for m, c in category_budgets.keys()]
+                    + [pd.Timestamp.today().strftime("%Y-%m")]
+                )
+            )
+
+            st.subheader("Set Your Monthly Budget")
+
+            selected_month = st.selectbox(
+                "Select Month",
+                month_options,
+                index=len(month_options) - 1
+            )
+
+            budget_category = st.selectbox(
+                "Select Category",
+                categories
+            )
+
+            # Overall monthly budget
+            with st.form("overall_budget_form"):
+                overall_limit = st.number_input(
+                    "Overall Monthly Budget (₹)",
+                    min_value=1.0,
+                    value=float(monthly_budgets.get(selected_month, 10000.0)),
+                    step=500.0
+                )
+
+                save_overall = st.form_submit_button(
+                    "Save Overall Budget"
+                )
+
+            if save_overall:
+                save_monthly_budget(
+                    username, selected_month, overall_limit
+                )
+                st.success("Overall budget saved permanently!")
+                st.rerun()
+
+            # Category budget
+            with st.form("category_budget_form"):
+                category_limit = st.number_input(
+                    "Category Budget (₹)",
+                    min_value=1.0,
+                    value=float(
+                        category_budgets.get(
+                            (selected_month, budget_category), 5000.0
+                        )
+                    ),
+                    step=500.0
+                )
+
+                save_category = st.form_submit_button(
+                    "Save Category Budget"
+                )
+
+            if save_category:
+                save_category_budget(
+                    username,
+                    selected_month,
+                    budget_category,
+                    category_limit
+                )
+                st.success("Category budget saved permanently!")
+                st.rerun()
+
+            # Reload budgets
+            monthly_budgets, category_budgets = load_budgets(username)
+
+            # Selected month expenses
+            month_expenses = ue[
+                ue.date.dt.to_period("M").astype(str).eq(selected_month)
+            ]
+
+            total_spent = float(month_expenses.amount_inr.sum())
+
+            st.divider()
+            st.subheader(f"Budget Overview — {selected_month}")
+
+            # Overall budget analysis
+            if selected_month in monthly_budgets:
+                limit = monthly_budgets[selected_month]
+                used = total_spent / limit * 100
+                remaining = limit - total_spent
+
+                a, b, c = st.columns(3)
+
+                a.metric("Total Spent", money(total_spent))
+                b.metric("Monthly Budget", money(limit))
+                c.metric("Remaining Budget", money(remaining))
+
+                st.write(f"Overall Budget Utilisation: {used:.1f}%")
+                st.progress(min(used / 100, 1.0))
+
+                if used > 100:
+                    st.error(
+                        f"You exceeded your monthly budget by "
+                        f"{money(total_spent - limit)}."
+                    )
+                elif used >= 80:
+                    st.warning(
+                        "You have used at least 80% of your monthly budget."
+                    )
+                else:
+                    st.success("Your overall spending is within budget.")
+
+            else:
+                st.info("Set an overall monthly budget to see its analysis.")
+
+            # Category-wise budget analysis
+            st.divider()
+            st.subheader("Category-wise Budget Analysis")
+
+            category_rows = []
+
+            for (saved_month, category), cat_limit in category_budgets.items():
+
+                if saved_month == selected_month:
+                    actual = float(
+                        month_expenses[
+                            month_expenses.category == category
+                        ].amount_inr.sum()
+                    )
+
+                    category_rows.append({
+                        "Category": category,
+                        "Budget": cat_limit,
+                        "Spent": actual,
+                        "Remaining": cat_limit - actual,
+                        "Used (%)": round(
+                            actual / cat_limit * 100, 1
+                        )
+                    })
+
+            if category_rows:
+                budget_df = pd.DataFrame(category_rows)
+
+                st.dataframe(
+                    budget_df,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                # Category budget comparison chart
+                st.subheader("Budget vs Actual Spending")
+
+                import altair as alt
+
+                category_chart = budget_df.melt(
+                 id_vars="Category",
+                 value_vars=["Budget", "Spent"],
+                 var_name="Type",
+                 value_name="Amount"
+                )
+
+                chart = alt.Chart(category_chart).mark_bar().encode(
+                 x=alt.X("Category:N", title="Category"),
+                 xOffset="Type:N",
+                 y=alt.Y("Amount:Q", title="Amount (₹)"),
+                 color=alt.Color("Type:N", title="Comparison"),
+                 tooltip=["Category", "Type", "Amount"]
+                ).properties(
+                 height=400
+                )
+
+                st.altair_chart(chart, use_container_width=True)
+
+                for row in category_rows:
+                    if row["Used (%)"] > 100:
+                        st.error(
+                            f"{row['Category']}: Over budget by "
+                            f"{money(-row['Remaining'])}."
+                        )
+                    elif row["Used (%)"] >= 80:
+                        st.warning(
+                            f"{row['Category']}: "
+                            f"{row['Used (%)']}% of budget used."
+                        )
+
+            else:
+                st.info("No category budgets saved for this month.")
+
+            # Monthly spending trend chart
+            st.divider()
+            st.subheader("Monthly Spending Trend")
+
+            monthly_spending = (
+                ue.assign(
+                    Month=ue.date.dt.to_period("M").astype(str)
+                )
+                .groupby("Month")["amount_inr"]
+                .sum()
+                .sort_index()
+            )
+
+            st.line_chart(
+                monthly_spending,
+                use_container_width=True
+            )
+
+            # Smart Budget Recommendations
+            st.divider()
+            st.subheader("Smart Budget Recommendations")
+
+            st.caption(
+                "Recommendations are calculated using your last "
+                "3 months of personal spending."
+            )
+
+            # Get the last 3 months up to selected month
+            last_3_months = pd.period_range(
+                end=pd.Period(selected_month, freq="M"),
+                periods=3,
+                freq="M"
+            ).astype(str).tolist()
+
+            
+            recommendation_rows = []
+
+            for category in categories:
+
+                monthly_values = []
+
+                for month in last_3_months:
+                    amount = float(
+                        ue[
+                            ue.category.eq(category)
+                            & ue.date.dt.to_period("M").astype(str).eq(month)
+                        ].amount_inr.sum()
+                    )
+                    monthly_values.append(amount)
+
+                average_spending = sum(monthly_values) / 3
+
+                if average_spending <= 0:
+                    continue
+
+                # Count months with recorded spending
+                active_months = sum(
+                    amount > 0 for amount in monthly_values
+                )
+
+                # Data confidence
+                if active_months == 1:
+                    confidence = "Low"
+                elif active_months == 2:
+                    confidence = "Medium"
+                else:
+                    confidence = "High"
+
+                # Suggested budget
+                suggested_budget = (
+                    (int(average_spending * 1.10) + 99) // 100
+                ) * 100
+
+                # Spending trend
+                first_month = monthly_values[0]
+                last_month = monthly_values[-1]
+
+                if first_month == 0 and last_month > 0:
+                    trend = "New spending"
+                elif first_month == 0:
+                    trend = "Stable"
+                else:
+                    change = (
+                        (last_month - first_month) / first_month
+                    ) * 100
+
+                    if change > 10:
+                        trend = "Increasing"
+                    elif change < -10:
+                        trend = "Decreasing"
+                    else:
+                        trend = "Stable"
+
+                existing_budget = category_budgets.get(
+                    (selected_month, category), 0
+                )
+
+                reason = (
+                    f"Based on {active_months} month(s) "
+                    f"with recorded spending. Includes a 10% allowance."
+                )
+
+                recommendation_rows.append({
+                    "Category": category,
+                    "Average Spending": round(average_spending, 2),
+                    "Suggested Budget": suggested_budget,
+                    "Existing Budget": existing_budget,
+                    "Trend": trend,
+                    "Confidence": confidence,
+                    "Reason": reason
+                })
+
+            
+            if recommendation_rows:
+
+                recommendation_df = pd.DataFrame(
+                    recommendation_rows
+                )
+
+                st.dataframe(
+                    recommendation_df,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                # Recommendation confidence
+                st.subheader("Understanding Recommendation Confidence")
+
+                a, b, c = st.columns(3)
+
+                a.metric("Low Confidence", "1 month")
+                b.metric("Medium Confidence", "2 months")
+                c.metric("High Confidence", "3 months")
+
+                st.caption(
+                    "Confidence is based on the number of months with recorded "
+                    "spending in the selected 3-month period. It does not guarantee "
+                    "that the underlying transaction history is complete."
+                )
+
+                # Apply a recommendation
+                st.subheader("Apply a Recommendation")
+
+                selected_category = st.selectbox(
+                    "Choose category",
+                    recommendation_df["Category"].tolist(),
+                    key="recommendation_category"
+                )
+
+                selected_recommendation = recommendation_df[
+                    recommendation_df["Category"] == selected_category
+                ].iloc[0]
+
+                st.metric(
+                    "Recommended Monthly Budget",
+                    money(selected_recommendation["Suggested Budget"])
+                )
+
+                if st.button(
+                    "Save Recommended Budget",
+                    key="save_recommended_budget"
+                ):
+                    save_category_budget(
+                        username,
+                        selected_month,
+                        selected_category,
+                        float(selected_recommendation["Suggested Budget"])
+                    )
+
+                    st.success(
+                        f"Recommended budget for {selected_category} "
+                        "saved successfully!"
+                    )
+                    st.rerun()
+
+                # Adaptive Spending Insights
+                st.divider()
+                st.subheader("Adaptive Spending Insights")
+
+                previous_month = last_3_months[-2]
+                current_month = last_3_months[-1]
+
+                insight_rows = []
+
+                for category in categories:
+
+                    previous_spending = float(
+                        ue[
+                            ue.category.eq(category)
+                            & ue.date.dt.to_period("M").astype(str).eq(previous_month)
+                        ].amount_inr.sum()
+                    )
+
+                    current_spending = float(
+                        ue[
+                            ue.category.eq(category)
+                            & ue.date.dt.to_period("M").astype(str).eq(current_month)
+                        ].amount_inr.sum()
+                    )
+
+                    difference = current_spending - previous_spending
+
+                    if previous_spending == 0 and current_spending > 0:
+                        insight = "New spending"
+                        change = None
+
+                    elif previous_spending == 0:
+                        insight = "No recent spending"
+                        change = None
+
+                    else:
+                        change = (
+                            difference / previous_spending
+                        ) * 100
+
+                        if change > 10:
+                            insight = "Spending increased"
+                        elif change < -10:
+                            insight = "Spending decreased"
+                        else:
+                            insight = "Spending stable"
+
+                    insight_rows.append({
+                        "Category": category,
+                        "Previous Month": previous_spending,
+                        "Latest Month": current_spending,
+                        "Change (%)": (
+                            round(change, 1)
+                            if change is not None else "—"
+                        ),
+                        "Insight": insight
+                    })
+
+                if insight_rows:
+
+                    insight_df = pd.DataFrame(insight_rows)
+
+                    st.caption(
+                        f"Comparing {previous_month} with {current_month}"
+                    )
+
+                    st.dataframe(
+                        insight_df,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                    increased = [
+                        row for row in insight_rows
+                        if row["Insight"] == "Spending increased"
+                    ]
+
+                    if increased:
+                        st.warning(
+                            "Review these categories because spending "
+                            "increased by more than 10%."
+                        )
+
+                        for row in increased:
+                            st.write(
+                                f"**{row['Category']}:** Spending increased "
+                                f"by {row['Change (%)']}% "
+                                f"({money(row['Latest Month'] - row['Previous Month'])} more)."
+                            )
+
+                    else:
+                        st.success(
+                            "No category has increased spending by "
+                            "more than 10%."
+                        )
+
+            else:
+                st.info(
+                    "Not enough spending history to generate "
+                    "budget recommendations."
+                )
+
+            st.caption(
+                "Your monthly and category budgets are stored permanently "
+                "in your personal SQLite database."
+            )
+
+        
+
     elif page == "Savings Tracker":
         hero("Savings Tracker", "Monitor the difference between your recorded income and expenses.")
         a,b,c=st.columns(3); a.metric("Income",money(total_i)); b.metric("Expenses",money(total_e)); c.metric("Net savings",money(balance))
@@ -600,38 +1143,387 @@ else:
             st.progress(min(max(rate,0)/100,1.0))
             st.caption("Savings rate = (income − expenses) ÷ income. A negative balance means expenses exceed recorded income.")
         else: st.info("Add income records to start tracking your savings rate.")
+    
+    
     elif page == "Spending Alerts":
-        hero("Spending Alerts", "Flag unusually large personal expenses for your review.")
-        if len(ue)<4: empty_state("Add at least four expense transactions to calculate a basic outlier range.")
+        hero(
+            "Spending Alerts",
+            "Monitor your personal expenses and explore experimental ML anomaly detection."
+        )
+
+        if len(ue) < 4:
+            empty_state(
+                "Add at least four expense transactions to calculate spending alerts."
+            )
+
         else:
-            q1=ue.amount_inr.quantile(.25); q3=ue.amount_inr.quantile(.75); upper=q3+1.5*(q3-q1)
-            unusual=ue[ue.amount_inr>upper].sort_values("amount_inr",ascending=False)
-            a,b=st.columns(2); a.metric("Expenses checked",len(ue)); b.metric("Flagged entries",len(unusual))
-            if unusual.empty: st.success("No expenses crossed the current IQR outlier threshold.")
-            else: st.dataframe(unusual[["date","category","amount_inr","notes"]],use_container_width=True,hide_index=True)
-            st.caption(f"Rule: amount > Q3 + 1.5 × IQR (threshold {money(upper)}). This is a statistical alert, not fraud detection.")
-    elif page == "Personal Forecast":
-        hero("Personal Expense Forecast", "A simple personal trend estimate based on your own recent monthly expenses.")
-        if ue.empty: empty_state("Add expenses to build a personal monthly trend.")
-        else:
-            monthly=ue.dropna(subset=["date"]).set_index("date").resample("MS").amount_inr.sum().reset_index()
-            if len(monthly)<2: st.info("Record expenses across at least two months to estimate a trend.")
+            # 1. Personal spending alerts using IQR
+            q1 = ue.amount_inr.quantile(0.25)
+            q3 = ue.amount_inr.quantile(0.75)
+            upper = q3 + 1.5 * (q3 - q1)
+
+            unusual = ue[
+                ue.amount_inr > upper
+            ].sort_values("amount_inr", ascending=False)
+
+            st.subheader("Personal Spending Alerts")
+
+            a, b = st.columns(2)
+            a.metric("Expenses Checked", len(ue))
+            b.metric("Unusually High Expenses", len(unusual))
+
+            if unusual.empty:
+                st.success(
+                    "No expenses crossed your personal IQR threshold."
+                )
             else:
-                forecast=float(monthly.amount_inr.tail(3).mean()); next_month=monthly.date.iloc[-1]+pd.DateOffset(months=1)
-                st.metric(f"Indicative estimate for {next_month:%B %Y}",money(forecast))
-                monthly["Series"]="Recorded expenses"; future=pd.DataFrame({"date":[next_month],"amount_inr":[forecast],"Series":["3-month average estimate"]})
-                st.plotly_chart(chart_layout(px.line(pd.concat([monthly,future]),x="date",y="amount_inr",color="Series",markers=True,color_discrete_map={"Recorded expenses":"#7657F6","3-month average estimate":"#F36AA8"})),use_container_width=True)
-                st.caption("This is a simple 3-month average, not the Kaggle-trained ML model and not a guaranteed prediction.")
-    elif page == "Financial Health":
-        hero("Financial Health Snapshot", "A descriptive snapshot calculated from your recorded transactions.")
-        if u.empty: empty_state("Add income and expense entries to calculate your snapshot.")
+                st.warning("Some expenses are unusually high.")
+
+                st.dataframe(
+                    unusual[
+                        ["date", "category", "amount_inr", "notes"]
+                    ],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+            st.caption(
+                f"Personal IQR threshold: {money(upper)}. "
+                "This method identifies unusually high expenses "
+                "relative to your recorded spending."
+            )
+
+            st.divider()
+
+            # 2. Experimental Kaggle-trained Isolation Forest
+            st.subheader("Experimental ML Anomaly Detection")
+
+            st.caption(
+                "This model was trained on Kaggle transactions, "
+                "not your personal spending history."
+            )
+
+            ml_results = []
+            model_available = True
+
+            for index, row in ue.iterrows():
+                result = detect_unusual_transaction(
+                    row["amount_inr"]
+                )
+
+                if result is None:
+                    model_available = False
+                    break
+
+                if result:
+                    ml_results.append(index)
+
+            if not model_available:
+                st.info(
+                    "Isolation Forest model is unavailable. "
+                    "Check your saved model file."
+                )
+
+            else:
+                ml_unusual = ue.loc[ml_results]
+
+                a, b = st.columns(2)
+                a.metric("Transactions Analysed", len(ue))
+                b.metric("Experimental ML Flags", len(ml_unusual))
+
+                if ml_unusual.empty:
+                    st.success(
+                        "The experimental model found no unusual amounts."
+                    )
+                else:
+                    st.dataframe(
+                        ml_unusual[
+                            ["date", "category", "amount_inr", "notes"]
+                        ],
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                st.warning(
+                    "Experimental benchmark only: ML flags do not "
+                    "confirm fraud or personal overspending. The model "
+                    "may flag both unusually low and high amounts."
+                )
+
+     # ----------------------- UPDATED PERSONAL FORECAST -----------------------
+  
+    elif page == "Personal Forecast":
+        hero(
+            "Personal Expense Forecast",
+            "Compare your personal spending trend with an experimental ML estimate."
+        )
+
+        if ue.empty:
+            empty_state("Add expenses to build a personal monthly trend.")
+
         else:
-            savings_rate=(balance/total_i*100) if total_i>0 else None
-            a,b,c=st.columns(3); a.metric("Net cash flow",money(balance)); b.metric("Expense / income",f"{total_e/total_i*100:.1f}%" if total_i>0 else "—"); c.metric("Savings rate",f"{savings_rate:.1f}%" if savings_rate is not None else "—")
-            if balance<0: st.warning("Your recorded expenses exceed your recorded income.")
-            elif total_i==0: st.info("Add income to complete this snapshot.")
-            else: st.success("Your recorded income currently exceeds your recorded expenses.")
-            st.caption("This is an educational summary, not a credit score or professional financial assessment.")
+            monthly = (
+                ue.dropna(subset=["date"])
+                .set_index("date")
+                .resample("MS")["amount_inr"]
+                .sum()
+                .reset_index()
+            )
+
+            if len(monthly) < 2:
+                st.info(
+                    "Record expenses across at least two different months "
+                    "to estimate a trend."
+                )
+
+            else:
+                # Personal 3-month average
+                average_forecast = float(
+                    monthly["amount_inr"].tail(3).mean()
+                )
+
+                next_month = (
+                    monthly["date"].iloc[-1]
+                    + pd.DateOffset(months=1)
+                )
+
+                st.subheader("Your Personal Trend Estimate")
+
+                st.metric(
+                    f"3-month average estimate for {next_month:%B %Y}",
+                    money(average_forecast)
+                )
+
+                # Random Forest prediction through model_service.py
+                ml_forecast = None
+
+                if len(monthly) >= 3:
+                    try:
+                        values = monthly["amount_inr"].astype(float).tolist()
+
+                        ml_forecast = predict_next_month(values)
+
+                        if ml_forecast is not None:
+                            st.subheader("Experimental ML Comparison")
+
+                            col1, col2 = st.columns(2)
+
+                            with col1:
+                                st.metric(
+                                    "Personal 3-month Average",
+                                    money(average_forecast)
+                                )
+
+                            with col2:
+                                st.metric(
+                                    "Kaggle-trained Random Forest",
+                                    money(ml_forecast)
+                                )
+
+                            st.caption(
+                                "Experimental benchmark only. This model "
+                                "was trained on Kaggle data, not your "
+                                "personal transaction history."
+                            )
+
+                    except Exception as error:
+                        st.warning(
+                            f"ML prediction unavailable: {error}"
+                        )
+
+                else:
+                    st.info(
+                        "Record expenses across at least three months "
+                        "to calculate the experimental ML comparison."
+                    )
+
+                # Prepare chart data
+                plot_history = monthly.copy()
+                plot_history["Series"] = "Your Recorded Expenses"
+
+                future_rows = [{
+                    "date": next_month,
+                    "amount_inr": average_forecast,
+                    "Series": "3-Month Average Estimate"
+                }]
+
+                if ml_forecast is not None:
+                    future_rows.append({
+                        "date": next_month,
+                        "amount_inr": ml_forecast,
+                        "Series": "Experimental ML Estimate"
+                    })
+
+                plot_data = pd.concat(
+                    [
+                        plot_history,
+                        pd.DataFrame(future_rows)
+                    ],
+                    ignore_index=True
+                )
+
+                # Display comparison chart
+                forecast_chart = px.line(
+                    plot_data,
+                    x="date",
+                    y="amount_inr",
+                    color="Series",
+                    markers=True,
+                    color_discrete_map={
+                        "Your Recorded Expenses": "#7657F6",
+                        "3-Month Average Estimate": "#F36AA8",
+                        "Experimental ML Estimate": "#21C7D9"
+                    }
+                )
+
+                st.plotly_chart(
+                    chart_layout(forecast_chart, 420),
+                    use_container_width=True
+                )
+
+                st.caption(
+                    "The 3-month average is a simple trend estimate, "
+                    "not a guaranteed prediction. The ML comparison is "
+                    "experimental because it uses a model trained on "
+                    "a different dataset."
+                )
+
+   
+    elif page == "Financial Health":
+        hero(
+            "Financial Health Snapshot",
+            "Understand your savings, spending and overall financial position."
+        )
+
+        if u.empty:
+            empty_state(
+                "Add income and expense entries to calculate your financial health."
+            )
+
+        else:
+            # Calculate savings rate and expense ratio
+            savings_rate = (balance / total_i * 100) if total_i > 0 else None
+            expense_ratio = (total_e / total_i * 100) if total_i > 0 else None
+
+            # Current month cash flow
+            current_month = pd.Timestamp.today().to_period("M")
+
+            monthly_income = ui[
+                ui["date"].dt.to_period("M") == current_month
+            ]["amount_inr"].sum()
+
+            monthly_expenses = ue[
+                ue["date"].dt.to_period("M") == current_month
+            ]["amount_inr"].sum()
+
+            monthly_cash_flow = monthly_income - monthly_expenses
+
+            # Display financial metrics
+            st.subheader("Your Financial Overview")
+
+            a, b, c = st.columns(3)
+
+            a.metric("Net Cash Flow", money(balance))
+            b.metric(
+                "Expense / Income",
+                f"{expense_ratio:.1f}%" if expense_ratio is not None else "—"
+            )
+            c.metric(
+                "Savings Rate",
+                f"{savings_rate:.1f}%" if savings_rate is not None else "—"
+            )
+
+            st.divider()
+
+            # Monthly cash flow
+            st.subheader("Current Month Cash Flow")
+
+            a, b, c = st.columns(3)
+
+            a.metric("Monthly Income", money(monthly_income))
+            b.metric("Monthly Expenses", money(monthly_expenses))
+            c.metric("Monthly Balance", money(monthly_cash_flow))
+
+            if monthly_cash_flow < 0:
+                st.warning("Your expenses exceed your income this month.")
+            elif monthly_income > 0:
+                st.success("You have a positive cash flow this month.")
+            else:
+                st.info("No income has been recorded this month.")
+
+            st.divider()
+
+            # Financial Health Score
+            st.subheader("Financial Health Score")
+
+            if total_i <= 0:
+                st.info(
+                    "Add income transactions to calculate your "
+                    "Financial Health Score."
+                )
+
+            else:
+                # Savings score: maximum 40
+                if savings_rate >= 20:
+                    savings_score = 40
+                elif savings_rate >= 10:
+                    savings_score = 30
+                elif savings_rate > 0:
+                    savings_score = 20
+                elif savings_rate >= -10:
+                    savings_score = 10
+                else:
+                    savings_score = 0
+
+                # Expense ratio score: maximum 40
+                if expense_ratio <= 50:
+                    expense_score = 40
+                elif expense_ratio <= 70:
+                    expense_score = 30
+                elif expense_ratio <= 90:
+                    expense_score = 20
+                elif expense_ratio <= 100:
+                    expense_score = 10
+                else:
+                    expense_score = 0
+
+                # Positive cash flow score: maximum 20
+                cashflow_score = 20 if balance > 0 else 0
+
+                health_score = (
+                    savings_score + expense_score + cashflow_score
+                )
+
+                st.metric(
+                    "Your Financial Health Score",
+                    f"{health_score}/100"
+                )
+
+                st.progress(health_score / 100)
+
+                if health_score >= 80:
+                    st.success("Strong financial position based on recorded data.")
+                elif health_score >= 60:
+                    st.info("Moderate financial position. Keep improving your savings.")
+                elif health_score >= 40:
+                    st.warning("Your spending and savings need attention.")
+                else:
+                    st.warning("Your current financial position needs improvement.")
+
+                with st.expander("How is this score calculated?"):
+                    st.write("Savings Rate: Maximum 40 points")
+                    st.write("Expense-to-Income Ratio: Maximum 40 points")
+                    st.write("Positive Net Cash Flow: 20 points")
+                    st.caption(
+                        "This is an illustrative rule-based score, "
+                        "not a standardized financial rating or credit score."
+                    )
+
+            st.caption(
+                "Financial insights are calculated from your recorded "
+                "transactions. Results may change as you add more data."
+            )
+
     elif page == "Download Reports":
         hero("Download Your Reports", "Export only your own transactions and personal summaries.")
         if u.empty: empty_state("No personal transactions to export yet.")
