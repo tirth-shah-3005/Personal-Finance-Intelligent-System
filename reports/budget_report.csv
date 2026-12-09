@@ -1,0 +1,11 @@
+Category,Suggested Budget,Actual Spending,Difference,Status,Recommendation
+Education,18068.600000000002,26980,-8911.399999999998,Over Budget,Reduce spending
+Entertainment,21418.466666666667,18336,3082.466666666667,Within Budget,Maintain spending
+Food,46092.200000000004,46823,-730.7999999999956,Over Budget,Reduce spending
+Health,18039.266666666666,24498,-6458.733333333334,Over Budget,Reduce spending
+Others,15983.366666666669,8889,7094.366666666669,Within Budget,Maintain spending
+Rent,90466.56666666667,40536,49930.566666666666,Within Budget,Maintain spending
+Savings,3690.1333333333337,5114,-1423.8666666666663,Over Budget,Reduce spending
+Travel,35876.13333333334,35708,168.13333333333867,Within Budget,Maintain spending
+Unknown,7303.633333333334,8107,-803.3666666666659,Over Budget,Reduce spending
+Utilities,27868.500000000004,14924,12944.500000000004,Within Budget,Maintain spending
