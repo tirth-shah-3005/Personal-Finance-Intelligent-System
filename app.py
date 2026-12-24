@@ -568,7 +568,7 @@ if st.session_state.logged_in_user is None:
             with st.form("login_form"):
                 u = st.text_input("Username")
                 p = st.text_input("Password", type="password")
-                submit = st.form_submit_button("Login to FINORA", use_container_width=True)
+                submit = st.form_submit_button("Login to FINORA", width="stretch")
             if submit:
                 if login(u,p):
                     st.session_state.logged_in_user = u.strip().lower(); st.rerun()
@@ -578,7 +578,7 @@ if st.session_state.logged_in_user is None:
                 nu = st.text_input("Choose a username")
                 npw = st.text_input("Create password (8+ characters)", type="password")
                 cpw = st.text_input("Confirm password", type="password")
-                create = st.form_submit_button("Create my account", use_container_width=True)
+                create = st.form_submit_button("Create my account", width="stretch")
             if create:
                 if npw != cpw: st.error("Passwords do not match.")
                 else:
@@ -603,7 +603,7 @@ else:
     page = st.sidebar.radio("MY FINANCE", ["Personal Dashboard", "Add Income / Expense", "Transaction History", "Spending Analytics", "Income vs Expense", "Budget Planner", "Savings Tracker", "Spending Alerts", "Personal Forecast","Financial Insights", "Financial Health", "Download Reports", "Account Settings"])
 st.sidebar.divider()
 st.sidebar.caption("Your personal workspace is stored separately from the Kaggle dataset.")
-if st.sidebar.button("Log out", use_container_width=True):
+if st.sidebar.button("Log out", width="stretch"):
     st.session_state.logged_in_user = None; st.rerun()
 
 # --------------------------- LOAD KAGGLE DATA ONLY ---------------------------
@@ -646,10 +646,10 @@ if workspace == "Dataset Intelligence":
             with col:kpi(a,b,cx,co)
         st.subheader("Dataset snapshot")
         l,r=st.columns(2)
-        with l: st.dataframe(kaggle_df.head(12),use_container_width=True,hide_index=True)
+        with l: st.dataframe(kaggle_df.head(12),width="stretch",hide_index=True)
         with r:
             type_counts=kaggle_df.transaction_type.astype(str).str.title().value_counts().rename_axis("Transaction type").reset_index(name="Records")
-            st.plotly_chart(chart_layout(px.pie(type_counts,names="Transaction type",values="Records",hole=.55,color_discrete_sequence=["#7657F6","#21C7D9","#F36AA8","#B8E65A"])),use_container_width=True)
+            st.plotly_chart(chart_layout(px.pie(type_counts,names="Transaction type",values="Records",hole=.55,color_discrete_sequence=["#7657F6","#21C7D9","#F36AA8","#B8E65A"])),width="stretch")
         st.caption("Only valid INR records are used for rupee-based totals. Dataset aggregates do not represent one individual's finances.")
     elif page == "Data Quality":
         hero("Data Quality Studio", "Inspect missing values, currency coverage and validation flags.")
@@ -657,35 +657,35 @@ if workspace == "Dataset Intelligence":
         c[0].metric("Rows",f"{len(kaggle_df):,}"); c[1].metric("Columns",len(kaggle_df.columns)); c[2].metric("Valid INR rows",f"{len(d):,}")
         quality=kaggle_df.data_quality_flag.fillna("Missing").value_counts().rename_axis("Quality flag").reset_index(name="Rows")
         l,r=st.columns(2)
-        with l: st.plotly_chart(chart_layout(px.bar(quality,x="Quality flag",y="Rows",color="Quality flag",color_discrete_sequence=["#7657F6","#21C7D9","#F36AA8","#B8E65A"])),use_container_width=True)
+        with l: st.plotly_chart(chart_layout(px.bar(quality,x="Quality flag",y="Rows",color="Quality flag",color_discrete_sequence=["#7657F6","#21C7D9","#F36AA8","#B8E65A"])),width="stretch")
         with r:
             missing=(kaggle_df.isna().sum().rename("Missing values").reset_index().rename(columns={"index":"Column"})).sort_values("Missing values",ascending=False)
-            st.dataframe(missing,use_container_width=True,hide_index=True)
+            st.dataframe(missing,width="stretch",hide_index=True)
         st.subheader("Currency distribution")
         cur=kaggle_df.currency.fillna("Missing").value_counts().rename_axis("Currency").reset_index(name="Records")
-        st.plotly_chart(chart_layout(px.bar(cur,x="Currency",y="Records",color="Currency",color_discrete_sequence=["#7657F6","#21C7D9","#F36AA8"])),use_container_width=True)
+        st.plotly_chart(chart_layout(px.bar(cur,x="Currency",y="Records",color="Currency",color_discrete_sequence=["#7657F6","#21C7D9","#F36AA8"])),width="stretch")
     elif page == "Category Analysis":
         hero("Category Analysis", "Understand where valid INR expenses are concentrated.")
         if exp.empty: empty_state("No valid INR expense rows are available.")
         else:
             cat=exp.groupby("category",as_index=False).amount_inr.sum().sort_values("amount_inr",ascending=False)
             a,b=st.columns([1.2,1]);
-            with a: st.plotly_chart(chart_layout(px.bar(cat,x="category",y="amount_inr",color="category",color_discrete_sequence=px.colors.qualitative.Bold)),use_container_width=True)
-            with b: st.plotly_chart(chart_layout(px.pie(cat,names="category",values="amount_inr",hole=.52,color_discrete_sequence=px.colors.qualitative.Bold)),use_container_width=True)
-            st.dataframe(cat.rename(columns={"amount_inr":"Total expense (INR)"}),use_container_width=True,hide_index=True)
+            with a: st.plotly_chart(chart_layout(px.bar(cat,x="category",y="amount_inr",color="category",color_discrete_sequence=px.colors.qualitative.Bold)),width="stretch")
+            with b: st.plotly_chart(chart_layout(px.pie(cat,names="category",values="amount_inr",hole=.52,color_discrete_sequence=px.colors.qualitative.Bold)),width="stretch")
+            st.dataframe(cat.rename(columns={"amount_inr":"Total expense (INR)"}),width="stretch",hide_index=True)
     elif page == "Monthly Trends":
         hero("Monthly Spending Trends", "Track how dataset expenditure changes over time.")
         if exp.empty: empty_state("No valid INR expenses available.")
         else:
             monthly=exp.set_index("date").resample("MS").amount_inr.sum().reset_index()
-            st.plotly_chart(chart_layout(px.area(monthly,x="date",y="amount_inr",markers=True,color_discrete_sequence=["#7657F6"]),420),use_container_width=True)
+            st.plotly_chart(chart_layout(px.area(monthly,x="date",y="amount_inr",markers=True,color_discrete_sequence=["#7657F6"]),420),width="stretch")
             monthly["month"]=monthly.date.dt.strftime("%b %Y")
-            st.dataframe(monthly[["month","amount_inr"]].rename(columns={"amount_inr":"Expenses (INR)"}),use_container_width=True,hide_index=True)
+            st.dataframe(monthly[["month","amount_inr"]].rename(columns={"amount_inr":"Expenses (INR)"}),width="stretch",hide_index=True)
     elif page == "Income vs Expenses":
         hero("Income vs Expenses", "Compare aggregate valid INR income and expenditure in the Kaggle dataset.")
         summary=pd.DataFrame({"Type":["Income","Expenses"],"Amount":[inc.amount_inr.sum(),exp.amount_inr.sum()]})
         a,b,c=st.columns(3); a.metric("Income",money(summary.iloc[0,1])); b.metric("Expenses",money(summary.iloc[1,1])); c.metric("Net difference",money(summary.iloc[0,1]-summary.iloc[1,1]))
-        st.plotly_chart(chart_layout(px.bar(summary,x="Type",y="Amount",color="Type",color_discrete_sequence=["#21C7D9","#F36AA8"])),use_container_width=True)
+        st.plotly_chart(chart_layout(px.bar(summary,x="Type",y="Amount",color="Type",color_discrete_sequence=["#21C7D9","#F36AA8"])),width="stretch")
         if not inc.empty and inc.amount_inr.sum()>0: st.metric("Dataset savings ratio",f"{(inc.amount_inr.sum()-exp.amount_inr.sum())/inc.amount_inr.sum()*100:.1f}%")
     elif page == "Payment & Weekday Analysis":
         hero("Payment & Weekday Analysis", "Explore payment preferences and day-wise expense patterns.")
@@ -694,19 +694,19 @@ if workspace == "Dataset Intelligence":
             l,r=st.columns(2)
             if "payment_mode" in exp:
                 pay=exp.groupby("payment_mode",as_index=False).amount_inr.sum()
-                with l: st.plotly_chart(chart_layout(px.pie(pay,names="payment_mode",values="amount_inr",hole=.5,color_discrete_sequence=px.colors.qualitative.Bold)),use_container_width=True)
+                with l: st.plotly_chart(chart_layout(px.pie(pay,names="payment_mode",values="amount_inr",hole=.5,color_discrete_sequence=px.colors.qualitative.Bold)),width="stretch")
             else:
                 with l: empty_state("Payment mode column unavailable.")
             exp["weekday"]=exp.date.dt.day_name()
             order=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
             day=exp.groupby("weekday",as_index=False).amount_inr.mean(); day["weekday"]=pd.Categorical(day.weekday,categories=order,ordered=True); day=day.sort_values("weekday")
-            with r: st.plotly_chart(chart_layout(px.bar(day,x="weekday",y="amount_inr",color_discrete_sequence=["#21C7D9"])),use_container_width=True)
+            with r: st.plotly_chart(chart_layout(px.bar(day,x="weekday",y="amount_inr",color_discrete_sequence=["#21C7D9"])),width="stretch")
     elif page == "Currency Analysis":
         hero("Currency Analysis", "Review currency coverage before interpreting financial amounts.")
         cur=kaggle_df.currency.fillna("Missing").value_counts().rename_axis("Currency").reset_index(name="Records")
         a,b=st.columns(2)
-        with a: st.plotly_chart(chart_layout(px.pie(cur,names="Currency",values="Records",hole=.5,color_discrete_sequence=px.colors.qualitative.Bold)),use_container_width=True)
-        with b: st.dataframe(cur,use_container_width=True,hide_index=True)
+        with a: st.plotly_chart(chart_layout(px.pie(cur,names="Currency",values="Records",hole=.5,color_discrete_sequence=px.colors.qualitative.Bold)),width="stretch")
+        with b: st.dataframe(cur,width="stretch",hide_index=True)
         st.warning("Amounts with unknown or non-INR currency are excluded from rupee-based totals; they are not converted automatically.")
     
     elif page == "Expense Forecast":
@@ -763,6 +763,242 @@ if workspace == "Dataset Intelligence":
                     freq="MS"
                 )
 
+                # MODEL PERFORMANCE EVALUATION
+                st.divider()
+                st.subheader("Model Performance Evaluation")
+
+                st.write(
+                    "Comparing Linear Regression, Random Forest and "
+                    "Naive Baseline using historical monthly expenses."
+                )
+
+                from sklearn.linear_model import LinearRegression
+                from sklearn.ensemble import RandomForestRegressor
+                from sklearn.metrics import (
+                    mean_absolute_error,
+                    mean_squared_error,
+                    r2_score
+                )
+
+                evaluation_records = []
+
+                # Create lag-based features for every user
+                for user_id, group in monthly_user.groupby("user_id"):
+
+                    monthly_values = (
+                        group.set_index("date")["amount_inr"]
+                        .reindex(all_months, fill_value=0)
+                        .astype(float)
+                    )
+
+                    values = monthly_values.to_numpy(dtype=float)
+
+                    for i in range(3, len(values)):
+                        evaluation_records.append({
+                            "user_id": user_id,
+                            "target_date": all_months[i],
+                            "lag_1": values[i - 1],
+                            "lag_2": values[i - 2],
+                            "lag_3": values[i - 3],
+                            "rolling_mean": np.mean(values[i - 3:i]),
+                            "actual": values[i]
+                        })
+
+                evaluation_df = pd.DataFrame(evaluation_records)
+
+                if evaluation_df.empty:
+                    st.warning(
+                        "Insufficient monthly history for model evaluation."
+                    )
+
+                else:
+                    feature_columns = [
+                        "lag_1",
+                        "lag_2",
+                        "lag_3",
+                        "rolling_mean"
+                    ]
+
+                    # Chronological train-test split
+                    unique_dates = sorted(
+                        evaluation_df["target_date"].unique()
+                    )
+
+                    split_index = int(len(unique_dates) * 0.8)
+
+                    if split_index < 1 or split_index >= len(unique_dates):
+                        st.warning(
+                            "Not enough historical months for a "
+                            "chronological train-test evaluation."
+                        )
+
+                    else:
+                        split_date = unique_dates[split_index]
+
+                        train_data = evaluation_df[
+                            evaluation_df["target_date"] < split_date
+                        ]
+
+                        test_data = evaluation_df[
+                            evaluation_df["target_date"] >= split_date
+                        ]
+
+                        if len(train_data) < 2 or len(test_data) < 2:
+                            st.warning(
+                                "Not enough training or testing records "
+                                "to calculate reliable evaluation metrics."
+                            )
+
+                        else:
+                            X_train = train_data[feature_columns]
+                            y_train = train_data["actual"]
+
+                            X_test = test_data[feature_columns]
+                            y_test = test_data["actual"]
+
+                            # Train Linear Regression
+                            lr_model = LinearRegression()
+                            lr_model.fit(X_train, y_train)
+                            lr_predictions = lr_model.predict(X_test)
+
+                            # Train Random Forest
+                            rf_model = RandomForestRegressor(
+                                n_estimators=100,
+                                max_depth=3,
+                                min_samples_leaf=1,
+                                random_state=42
+                            )
+
+                            rf_model.fit(X_train, y_train)
+                            rf_predictions = rf_model.predict(X_test)
+
+                            # Naive baseline: next month = previous month
+                            naive_predictions = X_test["lag_1"].to_numpy()
+
+                            def calculate_metrics(actual, predicted):
+                                mse = mean_squared_error(
+                                    actual, predicted
+                                )
+
+                                return {
+                                    "MAE": mean_absolute_error(
+                                        actual, predicted
+                                    ),
+                                    "MSE": mse,
+                                    "RMSE": np.sqrt(mse),
+                                    "R2 Score": (
+                                        r2_score(actual, predicted)
+                                        if len(actual) >= 2
+                                        and actual.nunique() > 1
+                                        else np.nan
+                                    )
+                                }
+
+                            results = {
+                                "Linear Regression": calculate_metrics(
+                                    y_test, lr_predictions
+                                ),
+                                "Random Forest": calculate_metrics(
+                                    y_test, rf_predictions
+                                ),
+                                "Naive Baseline": calculate_metrics(
+                                    y_test, naive_predictions
+                                )
+                            }
+
+                            performance_df = pd.DataFrame(
+                                results
+                            ).T.reset_index()
+
+                            performance_df.rename(
+                                columns={"index": "Model"},
+                                inplace=True
+                            )
+
+                            st.write(
+                                f"Training records: **{len(train_data)}**"
+                            )
+                            st.write(
+                                f"Testing records: **{len(test_data)}**"
+                            )
+                            st.write(
+                                f"Test period starts: **{pd.Timestamp(split_date):%B %Y}**"
+                            )
+
+                            st.dataframe(
+                                performance_df,
+                                width="stretch",
+                                hide_index=True,
+                                column_config={
+                                    "Model": "Model",
+                                    "MAE": st.column_config.NumberColumn(
+                                        "MAE",
+                                        format="₹%,.2f"
+                                    ),
+                                    "MSE": st.column_config.NumberColumn(
+                                        "MSE",
+                                        format="%,.2f"
+                                    ),
+                                    "RMSE": st.column_config.NumberColumn(
+                                        "RMSE",
+                                        format="₹%,.2f"
+                                    ),
+                                    "R2 Score": st.column_config.NumberColumn(
+                                        "R² Score",
+                                        format="%.4f"
+                                    )
+                                }
+                            )
+
+                            st.caption(
+                                "Lower MAE, MSE and RMSE indicate lower "
+                                "prediction error. Higher R² indicates "
+                                "better explanatory performance. A negative "
+                                "R² means the model performs worse than "
+                                "predicting the test-set mean."
+                            )
+                            best_model = performance_df.loc[
+                                performance_df["MAE"].idxmin()
+                            ]
+
+                            st.success(
+                                f"Best Model by MAE: {best_model['Model']} "
+                                f"(MAE: {money(best_model['MAE'])})"
+                            )
+
+                            if best_model["R2 Score"] < 0:
+                                st.warning(
+                                    "The selected model has a negative R² score. "
+                                    "Further model improvement is recommended."
+                                )
+                            st.subheader("Model Error Comparison")
+
+                            error_chart = px.bar(
+                                performance_df,
+                                x="Model",
+                                y="MAE",
+                                color="Model",
+                                text_auto=".2s",
+                                title="Mean Absolute Error (MAE) Comparison",
+                                color_discrete_sequence=[
+                                    "#7657F6",
+                                    "#21C7D9",
+                                    "#F39C5A"
+                                ]
+                            )
+
+                            error_chart.update_layout(
+                                yaxis_title="Mean Absolute Error (₹)",
+                                xaxis_title="",
+                                showlegend=False
+                            )
+
+                            error_chart.update_yaxes(tickformat=",.0f")
+
+                            st.plotly_chart(
+                                chart_layout(error_chart, 380),
+                                width="stretch"
+                            )
                 user_predictions = []
 
                 # Predict separately for each user
@@ -871,7 +1107,7 @@ if workspace == "Dataset Intelligence":
 
                     st.plotly_chart(
                         chart_layout(fig, 420),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                     st.subheader("User-wise Forecast Summary")
@@ -881,7 +1117,7 @@ if workspace == "Dataset Intelligence":
                             "predicted_expense",
                             ascending=False
                         ),
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True,
                         column_config={
                             "user_id": "User ID",
@@ -987,7 +1223,7 @@ if workspace == "Dataset Intelligence":
 
                     st.plotly_chart(
                         chart_layout(fig, 350),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 else:
@@ -1019,7 +1255,7 @@ if workspace == "Dataset Intelligence":
 
                 st.dataframe(
                     display_data,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                     column_config={
                         "user_id": "User ID",
@@ -1139,7 +1375,7 @@ if workspace == "Dataset Intelligence":
 
                 st.dataframe(
                     report,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                     column_config={
                         "Category": st.column_config.TextColumn(
@@ -1201,7 +1437,7 @@ if workspace == "Dataset Intelligence":
 
                 st.plotly_chart(
                     chart_layout(fig, 480),
-                    use_container_width=True
+                    width="stretch"
                 )
 
                 st.info(
@@ -1357,7 +1593,7 @@ else:
 
                 st.plotly_chart(
                     chart_layout(fig, 390),
-                    use_container_width=True
+                    width="stretch"
                 )
 
         st.divider()
@@ -1393,7 +1629,7 @@ else:
 
                 st.plotly_chart(
                     chart_layout(fig, 350),
-                    use_container_width=True
+                    width="stretch"
                 )
 
         with right:
@@ -1411,7 +1647,7 @@ else:
 
                 st.dataframe(
                     recent,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                     column_config={
                         "date": "Date",
@@ -1505,7 +1741,7 @@ else:
 
             save = st.form_submit_button(
                 "Save Transaction",
-                use_container_width=True,
+                width="stretch",
                 type="primary"
             )
 
@@ -1754,7 +1990,7 @@ else:
 
                 st.dataframe(
                     display_df,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True
                 )
 
@@ -1764,7 +2000,7 @@ else:
                     filtered.to_csv(index=False).encode("utf-8"),
                     "finora_transaction_history.csv",
                     "text/csv",
-                    use_container_width=True
+                    width="stretch"
                 )
 
             # Delete transaction
@@ -1796,7 +2032,7 @@ else:
                     "Delete Transaction",
                     type="primary",
                     disabled=not confirm_delete,
-                    use_container_width=True
+                    width="stretch"
                 ):
                     delete_user_transaction(
                         current_user,
@@ -1920,7 +2156,7 @@ else:
 
                     st.plotly_chart(
                         chart_layout(fig, 380),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 with right:
@@ -1941,7 +2177,7 @@ else:
 
                     st.plotly_chart(
                         chart_layout(fig, 380),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 # Top spending category
@@ -1987,7 +2223,7 @@ else:
 
                 st.plotly_chart(
                     chart_layout(fig, 350),
-                    use_container_width=True
+                    width="stretch"
                 )
 
                 st.divider()
@@ -2043,7 +2279,7 @@ else:
 
                     st.plotly_chart(
                         chart_layout(fig, 400),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                     st.caption(
@@ -2137,7 +2373,7 @@ else:
 
             st.plotly_chart(
                 chart_layout(fig, 350),
-                use_container_width=True
+                width="stretch"
             )
 
             st.divider()
@@ -2188,7 +2424,7 @@ else:
 
             st.plotly_chart(
                 chart_layout(fig, 380),
-                use_container_width=True
+                width="stretch"
             )
 
             # Monthly net cash flow
@@ -2211,7 +2447,7 @@ else:
 
             st.plotly_chart(
                 chart_layout(fig, 330),
-                use_container_width=True
+                width="stretch"
             )
 
             st.divider()
@@ -2265,7 +2501,7 @@ else:
 
             st.dataframe(
                 monthly_display,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
                 column_config={
                     "Income": st.column_config.NumberColumn(
@@ -2357,7 +2593,7 @@ else:
 
                     save_overall = st.form_submit_button(
                         "Save Overall Budget",
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 if save_overall:
@@ -2387,7 +2623,7 @@ else:
 
                     save_category = st.form_submit_button(
                         "Save Category Budget",
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 if save_category:
@@ -2503,7 +2739,7 @@ else:
 
                     st.dataframe(
                         budget_df,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True
                     )
 
@@ -2547,7 +2783,7 @@ else:
 
                     st.plotly_chart(
                         chart_layout(fig),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                     # Export category budget report
@@ -2556,7 +2792,7 @@ else:
                         budget_df.to_csv(index=False).encode("utf-8"),
                         f"finora_budget_{selected_month}.csv",
                         "text/csv",
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 else:
@@ -2591,7 +2827,7 @@ else:
 
                     st.plotly_chart(
                         chart_layout(fig),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 else:
@@ -2682,7 +2918,7 @@ else:
                 )
                 st.plotly_chart(
                     chart_layout(fig),
-                    use_container_width=True
+                    width="stretch"
                 )
 
                 st.subheader("Income vs expenses")
@@ -2707,7 +2943,7 @@ else:
                 )
                 st.plotly_chart(
                     chart_layout(fig),
-                    use_container_width=True
+                    width="stretch"
                 )
 
                 st.subheader("Monthly savings summary")
@@ -2718,7 +2954,7 @@ else:
                         "income": "Income",
                         "expense": "Expenses"
                     }).round(2),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True
                 )
 
@@ -2801,7 +3037,7 @@ else:
 
                     st.dataframe(
                         alert_df,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True
                     )
 
@@ -2823,7 +3059,7 @@ else:
 
                     st.plotly_chart(
                         chart_layout(fig),
-                        use_container_width=True
+                        width="stretch"
                     )
 
                     st.download_button(
@@ -2831,7 +3067,7 @@ else:
                         alert_df.to_csv(index=False).encode("utf-8"),
                         "finora_spending_alerts.csv",
                         "text/csv",
-                        use_container_width=True
+                        width="stretch"
                     )
 
                 st.caption(
@@ -2842,10 +3078,19 @@ else:
                 )
 
      # ----------------------- UPDATED PERSONAL FORECAST -----------------------
+    
     elif page == "Personal Forecast":
         hero(
             "Personal Forecast",
-            "Understand your spending pattern and estimate your next month's expenses."
+            "Understand your spending pattern and estimate your next month's expenses using your personal financial history."
+        )
+
+        from sklearn.linear_model import LinearRegression
+        from sklearn.ensemble import RandomForestRegressor
+        from sklearn.metrics import (
+            mean_absolute_error,
+            mean_squared_error,
+            r2_score
         )
 
         personal_expenses = u[
@@ -2855,6 +3100,7 @@ else:
         personal_expenses["date"] = pd.to_datetime(
             personal_expenses["date"], errors="coerce"
         )
+
         personal_expenses["amount_inr"] = pd.to_numeric(
             personal_expenses["amount_inr"], errors="coerce"
         )
@@ -2864,9 +3110,13 @@ else:
         )
 
         if personal_expenses.empty:
-            empty_state("Add expense transactions to generate your personal forecast.")
+            empty_state(
+                "Add expense transactions to generate your personal forecast."
+            )
 
         else:
+            
+            # Monthly expenses for dashboard display
             monthly_expenses = (
                 personal_expenses
                 .set_index("date")["amount_inr"]
@@ -2880,9 +3130,41 @@ else:
                 freq="MS"
             )
 
-            monthly_expenses = monthly_expenses.reindex(
-                all_months, fill_value=0
-            ).astype(float)
+            # Forecasting data: preserve missing months as NaN
+            monthly_forecast_expenses = (
+                personal_expenses
+                .set_index("date")["amount_inr"]
+                .resample("MS")
+                .sum(min_count=1)
+                .reindex(all_months)
+            )
+
+            # Dashboard display only: show missing months as zero
+            monthly_expenses = (
+                monthly_forecast_expenses
+                .fillna(0)
+                .astype(float)
+            )
+
+            # Monthly expense recording coverage
+
+            months_with_records = (
+                personal_expenses["date"]
+                .dt.to_period("M")
+                .nunique()
+            )
+
+            months_without_records = (
+                len(monthly_expenses) - months_with_records
+            )
+
+            if months_without_records > 0:
+               st.info(
+                   f"{months_without_records} month(s) have no recorded "
+                   "expense transactions. These months are excluded "
+                   "from spending analytics and ML forecasting rather "
+                   "than being treated as zero expenses."
+                ) 
 
             history = pd.DataFrame({
                 "Month": monthly_expenses.index,
@@ -2891,61 +3173,717 @@ else:
 
             st.subheader("Your spending history")
 
-            st.metric(
+            col1, col2 = st.columns(2)
+
+            col1.metric(
                 "Total recorded expenses",
                 money(monthly_expenses.sum())
             )
 
-            st.metric(
+            col2.metric(
                 "Months of transaction history",
                 len(monthly_expenses)
             )
-
+            chart_data = monthly_forecast_expenses.rename("Expenses").reset_index()
+            chart_data.columns = ["Month", "Expenses"]
             fig = px.line(
-                history,
+                chart_data,
                 x="Month",
                 y="Expenses",
                 markers=True,
                 title="Monthly personal expenses"
             )
+            fig.update_traces(connectgaps=False)
+                        # PERSONAL CATEGORY ANALYSIS
+            st.divider()
+            st.subheader("Category-wise Spending Analysis")
 
-            st.plotly_chart(
-                chart_layout(fig),
-                use_container_width=True
+            category_expenses = (
+                personal_expenses
+                .groupby("category")["amount_inr"]
+                .sum()
+                .sort_values(ascending=False)
+                .reset_index()
             )
 
-            st.subheader("Next month's forecast")
+            if not category_expenses.empty:
 
-            if len(monthly_expenses) < 3:
-                st.info(
-                    "At least 3 months of expense history are required "
-                    "to generate a personal forecast. Keep recording "
-                    "your transactions."
-                )
-
-            else:
-                recent_values = monthly_expenses.tail(3).to_numpy(
-                    dtype=float
-                )
-
-                forecast = float(np.mean(recent_values))
-
-                next_month = (
-                    monthly_expenses.index[-1]
-                    + pd.DateOffset(months=1)
-                )
-
-                previous_month = float(monthly_expenses.iloc[-1])
+                highest_category = category_expenses.iloc[0]
 
                 col1, col2 = st.columns(2)
 
                 col1.metric(
-                    "Estimated next month's expenses",
+                    "Highest Spending Category",
+                    highest_category["category"]
+                )
+
+                col2.metric(
+                    "Amount Spent",
+                    money(highest_category["amount_inr"])
+                )
+
+                category_chart = px.pie(
+                    category_expenses,
+                    names="category",
+                    values="amount_inr",
+                    hole=0.45,
+                    title="Your Expense Distribution"
+                )
+
+                st.plotly_chart(
+                    chart_layout(category_chart, 400),
+                    width="stretch",
+                    key="personal_category_pie"
+                )
+
+                category_expenses["amount_inr"] = (
+                    category_expenses["amount_inr"].apply(money)
+                )
+
+                st.dataframe(
+                    category_expenses,
+                    width="stretch",
+                    hide_index=True
+                )
+
+            st.plotly_chart(
+                chart_layout(fig),
+                width="stretch"
+            )
+
+            # MONTHLY SPENDING CHANGE ANALYSIS
+            
+            st.divider()
+            st.subheader("Monthly Spending Change Analysis")
+
+            # Include only months with recorded expense transactions
+            monthly_analysis = (
+                monthly_forecast_expenses
+                .dropna()
+                .rename_axis("Month")
+                .reset_index(name="Expenses")
+            )
+
+            monthly_analysis["Previous Recorded Month"] = (
+                monthly_analysis["Expenses"].shift(1)
+            )
+
+            monthly_analysis["Change"] = (
+                monthly_analysis["Expenses"]
+                - monthly_analysis["Previous Recorded Month"]
+            )
+
+            monthly_analysis["Change Percentage"] = np.where(
+                monthly_analysis["Previous Recorded Month"] > 0,
+                (
+                    monthly_analysis["Change"]
+                    / monthly_analysis["Previous Recorded Month"]
+                ) * 100,
+                np.nan
+            )
+
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric(
+                "Average Monthly Expenses",
+                money(monthly_analysis["Expenses"].mean())
+            )
+
+            col2.metric(
+                "Highest Spending Month",
+                monthly_analysis.loc[
+                    monthly_analysis["Expenses"].idxmax(),
+                    "Month"
+                ].strftime("%B %Y")
+            )
+
+            col3.metric(
+                "Lowest Spending Month",
+                monthly_analysis.loc[
+                    monthly_analysis["Expenses"].idxmin(),
+                    "Month"
+                ].strftime("%B %Y")
+            )
+
+            st.write("**Change vs Previous Recorded Month**")
+
+            display_analysis = monthly_analysis.copy()
+
+            display_analysis["Month"] = (
+                display_analysis["Month"].dt.strftime("%B %Y")
+            )
+
+            display_analysis["Expenses"] = (
+                display_analysis["Expenses"].apply(money)
+            )
+
+            display_analysis["Previous Recorded Month"] = (
+                display_analysis["Previous Recorded Month"].apply(
+                    lambda x: money(x) if pd.notna(x) else "N/A"
+                )
+            )
+
+            display_analysis["Change"] = (
+                display_analysis["Change"].apply(
+                    lambda x: money(x) if pd.notna(x) else "N/A"
+                )
+            )
+
+            display_analysis["Change Percentage"] = (
+                display_analysis["Change Percentage"].apply(
+                    lambda x: f"{x:+.2f}%" if pd.notna(x) else "N/A"
+                )
+            )
+
+            st.dataframe(
+                display_analysis,
+                width="stretch",
+                hide_index=True
+            )
+            # EXPENSE CATEGORY TRENDS
+            st.divider()
+            st.subheader("Expense Category Trends")
+
+            category_trends = (
+                personal_expenses
+                .assign(
+                    Month=personal_expenses["date"].dt.to_period("M").astype(str)
+                )
+                .groupby(["Month", "category"])["amount_inr"]
+                .sum()
+                .reset_index()
+            )
+
+            if not category_trends.empty:
+
+                trend_fig = px.line(
+                    category_trends,
+                    x="Month",
+                    y="amount_inr",
+                    color="category",
+                    markers=True,
+                    title="Monthly Spending by Category"
+                )
+
+                trend_fig.update_layout(
+                    xaxis_title="Month",
+                    yaxis_title="Expense Amount (₹)",
+                    legend_title="Category"
+                )
+
+                trend_fig.update_yaxes(tickformat=",.0f")
+
+                st.plotly_chart(
+                    chart_layout(trend_fig, 420),
+                    width="stretch",
+                    key="personal_expense_category_trends"
+                )
+
+                st.caption(
+                    "Track how much you spend in each category "
+                    "across the months recorded in your account."
+                )
+
+
+            # PERSONAL SPENDING CONSISTENCY SCORE
+            st.divider()
+            st.subheader("Personal Spending Consistency")
+            # Calculate consistency using recorded months only
+            monthly_values = (
+                monthly_forecast_expenses
+                .dropna()
+                .to_numpy(dtype=float)
+            )
+
+            average_expense = float(np.mean(monthly_values))
+
+            if average_expense > 0:
+                variation = float(
+                    np.std(monthly_values) / average_expense
+                )
+
+                consistency_score = max(
+                    0,
+                    min(100, round(100 / (1 + variation), 1))
+                )
+
+            else:
+                consistency_score = 100.0
+
+            col1, col2 = st.columns(2)
+
+            col1.metric(
+                "Spending Consistency Score",
+                f"{consistency_score}/100"
+            )
+
+            col2.metric(
+                "Average Monthly Expenses",
+                money(average_expense)
+            )
+
+            if consistency_score >= 75:
+                st.success(
+                    "Your recorded monthly expenses are relatively consistent."
+                )
+            elif consistency_score >= 50:
+                st.info(
+                    "Your monthly expenses show moderate variation."
+                )
+            else:
+                st.warning(
+                    "Your monthly expenses vary considerably. "
+                    "Review your spending patterns."
+                )
+
+            st.caption(
+                "This experimental indicator is based on the coefficient "
+                "of variation of recorded monthly expenses. It does not "
+                "measure savings, debt, income or overall financial health."
+            )
+
+            # Create lag-based training records
+            
+            # Create lag-based records using only recorded months
+
+            evaluation_records = []
+
+            values = monthly_forecast_expenses.to_numpy(dtype=float)
+
+            for i in range(3, len(values)):
+
+                monthly_window = values[i - 3:i + 1]
+
+                # Skip records containing missing months
+                if not np.isfinite(monthly_window).all():
+                    continue
+
+                evaluation_records.append({
+                    "target_date": all_months[i],
+                    "lag_1": values[i - 1],
+                    "lag_2": values[i - 2],
+                    "lag_3": values[i - 3],
+                    "rolling_mean": np.mean(values[i - 3:i]),
+                    "actual": values[i]
+                })
+
+            evaluation_df = pd.DataFrame(evaluation_records)
+
+            feature_columns = [
+                "lag_1",
+                "lag_2",
+                "lag_3",
+                "rolling_mean"
+            ]
+
+            # Check whether the latest three consecutive months are recorded
+            latest_3_complete = (
+                monthly_forecast_expenses.tail(3).notna().all()
+            )
+
+
+            st.divider()
+            st.subheader("Personal ML Forecast")
+
+            next_month = (
+                monthly_expenses.index[-1]
+                + pd.DateOffset(months=1)
+            )
+
+            previous_month = float(monthly_expenses.iloc[-1])
+            if len(evaluation_df) < 9 or not latest_3_complete:
+                recorded_month_count = int(
+                monthly_forecast_expenses.notna().sum()
+                )
+
+                calendar_month_count = len(monthly_forecast_expenses)
+
+                st.info(
+                f"Your personal expense history spans "
+                f"{calendar_month_count} calendar months, "
+                f"with recorded expenses in only "
+                f"{recorded_month_count} months. "
+                "This is not sufficient to train and evaluate "
+                "Linear Regression and Random Forest reliably."
+                )
+                st.subheader("Current Forecast")
+
+                if latest_3_complete:
+
+                    forecast = float(
+                        monthly_forecast_expenses.tail(3).mean()
+                    )
+
+                    st.metric(
+                        f"Estimated Expenses — {next_month:%B %Y}",
+                        money(forecast)
+                    )
+
+                    st.caption(
+                        "Method: Three-month moving average using "
+                        "three consecutive recorded months. "
+                        "This is a baseline estimate, not an ML prediction."
+                    )
+
+                else:
+                    st.warning(
+                        "Forecast unavailable: Your latest three "
+                        "consecutive months do not all have recorded "
+                        "expense transactions. Record your expenses "
+                        "before generating a forecast."
+                    )
+
+                st.subheader("ML Model Availability")
+
+                st.write("**Linear Regression:** Awaiting more history")
+                st.write("**Random Forest:** Awaiting more history")
+                st.write("**MAE / MSE / RMSE / R²:** Not calculated")
+
+                st.progress(
+                    min(len(evaluation_df) / 9, 1.0)
+                )
+
+                st.caption(
+                    "Build a longer history of recorded monthly expenses "
+                    "before enabling ML model evaluation."
+                )
+
+            else:
+
+                # Chronological 70:30 train-test split
+                unique_dates = sorted(
+                    evaluation_df["target_date"].unique()
+                )
+
+                split_index = max(
+                    3,
+                    int(len(unique_dates) * 0.7)
+                )
+
+                split_index = min(
+                    split_index,
+                    len(unique_dates) - 2
+                )
+
+                split_date = unique_dates[split_index]
+
+                train_data = evaluation_df[
+                    evaluation_df["target_date"] < split_date
+                ]
+
+                test_data = evaluation_df[
+                    evaluation_df["target_date"] >= split_date
+                ]
+
+                X_train = train_data[feature_columns]
+                y_train = train_data["actual"]
+
+                X_test = test_data[feature_columns]
+                y_test = test_data["actual"]
+
+                # Linear Regression
+                lr_model = LinearRegression()
+                lr_model.fit(X_train, y_train)
+
+                lr_predictions = np.maximum(
+                    0, lr_model.predict(X_test)
+                )
+
+                # Random Forest Regressor
+                rf_model = RandomForestRegressor(
+                    n_estimators=100,
+                    max_depth=3,
+                    min_samples_leaf=1,
+                    random_state=42
+                )
+
+                rf_model.fit(X_train, y_train)
+
+                rf_predictions = np.maximum(
+                    0, rf_model.predict(X_test)
+                )
+
+                # Naive baseline
+                naive_predictions = X_test[
+                    "lag_1"
+                ].to_numpy(dtype=float)
+
+                def calculate_metrics(actual, predicted):
+                    mse = mean_squared_error(
+                        actual, predicted
+                    )
+
+                    return {
+                        "MAE": mean_absolute_error(
+                            actual, predicted
+                        ),
+                        "MSE": mse,
+                        "RMSE": np.sqrt(mse),
+                        "R2 Score": (
+                            r2_score(actual, predicted)
+                            if len(actual) >= 2
+                            and actual.nunique() > 1
+                            else np.nan
+                        )
+                    }
+
+                results = {
+                    "Linear Regression": calculate_metrics(
+                        y_test, lr_predictions
+                    ),
+                    "Random Forest": calculate_metrics(
+                        y_test, rf_predictions
+                    ),
+                    "Naive Baseline": calculate_metrics(
+                        y_test, naive_predictions
+                    )
+                }
+
+                performance_df = pd.DataFrame(
+                    results
+                ).T.reset_index()
+
+                performance_df.rename(
+                    columns={"index": "Model"},
+                    inplace=True
+                )
+
+                st.subheader("Model Performance Evaluation")
+
+                st.caption(
+                    "Models are evaluated using only your personal "
+                    "monthly expense records."
+                )
+
+                st.write(
+                    f"Training records: **{len(train_data)}**"
+                )
+
+                st.write(
+                    f"Testing records: **{len(test_data)}**"
+                )
+
+                st.write(
+                    f"Test period starts: "
+                    f"**{pd.Timestamp(split_date):%B %Y}**"
+                )
+
+                st.dataframe(
+                    performance_df,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "Model": "Model",
+                        "MAE": st.column_config.NumberColumn(
+                            "MAE",
+                            format="₹%,.2f"
+                        ),
+                        "MSE": st.column_config.NumberColumn(
+                            "MSE",
+                            format="%,.2f"
+                        ),
+                        "RMSE": st.column_config.NumberColumn(
+                            "RMSE",
+                            format="₹%,.2f"
+                        ),
+                        "R2 Score": st.column_config.NumberColumn(
+                            "R² Score",
+                            format="%.4f"
+                        )
+                    }
+                )
+
+                # Select best model based on MAE
+                best_model_name = performance_df.loc[
+                    performance_df["MAE"].idxmin(),
+                    "Model"
+                ]
+
+                st.success(
+                    f"Best model based on MAE: {best_model_name}"
+                )
+                                # Model reliability assessment
+
+                valid_r2 = performance_df["R2 Score"].dropna()
+
+                if not valid_r2.empty and (valid_r2 < 0).all():
+                    st.warning(
+                        "Low Forecast Reliability: All evaluated models "
+                        "have negative R² scores. Although one model has "
+                        "the lowest MAE, its predictions should be treated "
+                        "as experimental estimates rather than reliable "
+                        "forecasts. More historical data may improve evaluation."
+                    )
+                st.caption(
+                   "Forecast limitation: This estimate is based on your recorded "
+                   "monthly expense history. Unexpected expenses, incomplete records, "
+                   "and changes in spending habits may affect actual expenses."
+                )
+
+                if best_model_name == "Linear Regression":
+                    selected_model = LinearRegression()
+
+                elif best_model_name == "Random Forest":
+                    selected_model = RandomForestRegressor(
+                        n_estimators=100,
+                        max_depth=3,
+                        min_samples_leaf=1,
+                        random_state=42
+                    )
+
+                else:
+                    selected_model = None
+
+                # Refit selected ML model on all available records
+                if selected_model is not None:
+                    selected_model.fit(
+                        evaluation_df[feature_columns],
+                        evaluation_df["actual"]
+                    )
+
+                    latest_values = values[-3:]
+
+                    next_features = pd.DataFrame([{
+                        "lag_1": latest_values[-1],
+                        "lag_2": latest_values[-2],
+                        "lag_3": latest_values[-3],
+                        "rolling_mean": np.mean(latest_values)
+                    }])
+
+                    forecast = max(
+                        0.0,
+                        float(selected_model.predict(
+                            next_features
+                        )[0])
+                    )
+
+                else:
+                    # If Naive Baseline wins, use last month's expense
+                    forecast = float(values[-1])
+                
+                # Model-wise next month predictions
+
+                latest_values = values[-3:]
+
+                next_features = pd.DataFrame([{
+                    "lag_1": latest_values[-1],
+                    "lag_2": latest_values[-2],
+                    "lag_3": latest_values[-3],
+                    "rolling_mean": np.mean(latest_values)
+                }])
+
+                # Retrain Linear Regression on all available records
+                final_lr_model = LinearRegression()
+                final_lr_model.fit(
+                    evaluation_df[feature_columns],
+                    evaluation_df["actual"]
+                )
+
+                lr_next_prediction = max(
+                    0.0,
+                    float(final_lr_model.predict(next_features)[0])
+                )
+
+                # Retrain Random Forest on all available records
+                final_rf_model = RandomForestRegressor(
+                    n_estimators=100,
+                    max_depth=3,
+                    min_samples_leaf=1,
+                    random_state=42
+                )
+
+                final_rf_model.fit(
+                    evaluation_df[feature_columns],
+                    evaluation_df["actual"]
+                )
+
+                rf_next_prediction = max(
+                    0.0,
+                    float(final_rf_model.predict(next_features)[0])
+                )
+
+                # Naive baseline prediction
+                naive_next_prediction = float(values[-1])
+
+                # Get historical MAE for each model
+                mae_values = performance_df.set_index("Model")["MAE"]
+
+                prediction_comparison = pd.DataFrame({
+                    "Model": [
+                        "Linear Regression",
+                        "Random Forest",
+                        "Naive Baseline"
+                    ],
+                    "Predicted Expenses": [
+                        lr_next_prediction,
+                        rf_next_prediction,
+                        naive_next_prediction
+                    ],
+                    "Historical MAE": [
+                        mae_values["Linear Regression"],
+                        mae_values["Random Forest"],
+                        mae_values["Naive Baseline"]
+                    ],
+                    "Selected for Forecast": [
+                        best_model_name == "Linear Regression",
+                        best_model_name == "Random Forest",
+                        best_model_name == "Naive Baseline"
+                    ]
+                })
+
+                st.subheader("Model-wise Next Month Predictions")
+
+                st.dataframe(
+                    prediction_comparison,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "Predicted Expenses": st.column_config.NumberColumn(
+                            f"{next_month:%B %Y} Prediction",
+                            format="₹%,.2f"
+                        ),
+                        "Historical MAE": st.column_config.NumberColumn(
+                            "Historical MAE",
+                            format="₹%,.2f"
+                        ),
+                        "Selected for Forecast": st.column_config.CheckboxColumn(
+                            "Selected Model"
+                        )
+                    }
+                )
+                # Forecast reliability check
+
+                baseline_difference = abs(
+                    rf_next_prediction - naive_next_prediction
+                )
+
+                if naive_next_prediction > 0:
+                    deviation_percentage = (
+                        baseline_difference / naive_next_prediction
+                    ) * 100
+
+                    if deviation_percentage > 30:
+                        st.warning(
+                            f"Random Forest prediction differs from "
+                            f"the Naive Baseline by "
+                            f"{deviation_percentage:.1f}%. "
+                            "Treat this forecast with caution because "
+                            "the available personal history may not "
+                            "be sufficient to capture spending patterns."
+                        )
+
+                st.divider()
+                st.subheader("Next Month's Expense Prediction")
+
+                col1, col2 = st.columns(2)
+
+                col1.metric(
+                    "Predicted Expenses",
                     money(forecast)
                 )
 
                 col2.metric(
-                    "Previous month's expenses",
+                    "Previous Month's Expenses",
                     money(previous_month)
                 )
 
@@ -2956,15 +3894,44 @@ else:
                     ) * 100
 
                     st.metric(
-                        "Expected change",
+                        "Expected Change",
                         f"{change:+.1f}%"
                     )
 
                 st.success(
                     f"Estimated expenses for "
-                    f"{next_month.strftime('%B %Y')}: {money(forecast)}"
+                    f"{next_month:%B %Y}: {money(forecast)}"
                 )
 
+                # Model error comparison
+                st.subheader("Model Error Comparison")
+
+                error_chart = px.bar(
+                    performance_df,
+                    x="Model",
+                    y="MAE",
+                    color="Model",
+                    text_auto=".2s",
+                    title="Mean Absolute Error Comparison"
+                )
+
+                error_chart.update_layout(
+                    yaxis_title="Mean Absolute Error (₹)",
+                    xaxis_title="",
+                    showlegend=False
+                )
+
+                error_chart.update_yaxes(
+                    tickformat=",.0f"
+                )
+
+                st.plotly_chart(
+                    chart_layout(error_chart, 380),
+                    width="stretch",
+                    key="personal_model_error"
+                )
+
+                # Actual vs forecast
                 forecast_chart = pd.DataFrame({
                     "Month": [
                         monthly_expenses.index[-1],
@@ -2986,36 +3953,49 @@ else:
                     y="Amount",
                     color="Type",
                     barmode="group",
-                    title="Previous month vs next month's estimate"
+                    title="Previous Month vs Next Month Forecast"
                 )
 
                 st.plotly_chart(
                     chart_layout(fig),
-                    use_container_width=True
+                    width="stretch",
+                    key="personal_forecast_comparison"
                 )
 
                 st.caption(
-                    "Forecast method: Average of the latest three "
-                    "calendar months of recorded expenses. Missing months "
-                    "are treated as zero. This is a simple baseline "
-                    "estimate, not a trained machine-learning prediction."
+                    "The selected model is evaluated on a chronological "
+                    "holdout period and then retrained on all available "
+                    "personal history. Predictions are experimental "
+                    "estimates, not guaranteed expenses."
                 )
 
-            st.subheader("Monthly expense records")
+            st.divider()
+            st.subheader("Monthly Expense Records")
 
             display_history = history.copy()
-            display_history["Month"] = (
-                display_history["Month"].dt.strftime("%B %Y")
-            )
-            display_history["Expenses"] = (
-                display_history["Expenses"].apply(money)
+
+# Identify months with no recorded expense transactions
+            display_history["Record Status"] = np.where(
+              monthly_forecast_expenses.notna().values,
+              "Recorded",
+              "No records"
             )
 
-            st.dataframe(
-                display_history,
-                use_container_width=True,
-                hide_index=True
+            display_history["Month"] = (
+              display_history["Month"].dt.strftime("%B %Y")
             )
+
+            display_history["Expenses"] = [
+              money(value) if pd.notna(value) else "No records"
+              for value in monthly_forecast_expenses.values
+            ]
+
+            st.dataframe(
+              display_history,
+              width="stretch",
+              hide_index=True
+            )
+
 
     elif page == "Financial Insights":
         hero(
@@ -3095,7 +4075,7 @@ else:
 
                 st.plotly_chart(
                     chart_layout(fig),
-                    use_container_width=True
+                    width="stretch"
                 )
 
             with right:
@@ -3116,7 +4096,7 @@ else:
 
                 st.plotly_chart(
                     chart_layout(fig),
-                    use_container_width=True
+                    width="stretch"
                 )
 
             st.divider()
@@ -3173,7 +4153,7 @@ else:
 
             st.plotly_chart(
                 chart_layout(fig),
-                use_container_width=True
+                width="stretch"
             )
 
             st.subheader("Category spending summary")
@@ -3182,7 +4162,7 @@ else:
                 category_df.sort_values(
                     "Amount", ascending=False
                 ),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 
@@ -3325,10 +4305,10 @@ else:
         hero("Download Your Reports", "Export only your own transactions and personal summaries.")
         if u.empty: empty_state("No personal transactions to export yet.")
         else:
-            st.download_button("Download transaction history (CSV)",u.to_csv(index=False).encode(),"finora_my_transactions.csv","text/csv",use_container_width=True)
+            st.download_button("Download transaction history (CSV)",u.to_csv(index=False).encode(),"finora_my_transactions.csv","text/csv",width="stretch")
             summary=pd.DataFrame({"Metric":["Total income","Total expenses","Net balance","Transaction count"],"Value":[total_i,total_e,balance,len(u)]})
-            st.download_button("Download personal summary (CSV)",summary.to_csv(index=False).encode(),"finora_my_summary.csv","text/csv",use_container_width=True)
-            st.dataframe(summary,use_container_width=True,hide_index=True)
+            st.download_button("Download personal summary (CSV)",summary.to_csv(index=False).encode(),"finora_my_summary.csv","text/csv",width="stretch")
+            st.dataframe(summary,width="stretch",hide_index=True)
    
     elif page == "Account Settings":
         hero(
@@ -3400,7 +4380,7 @@ else:
 
             submitted = st.form_submit_button(
                 "Update Password",
-                use_container_width=True
+                width="stretch"
             )
 
             if submitted:
@@ -3484,7 +4464,7 @@ else:
                 data=csv_data,
                 file_name=f"finora_transactions_{current_user}.csv",
                 mime="text/csv",
-                use_container_width=True
+                width="stretch"
             )
         else:
             st.info("No transactions available to export.")
@@ -3510,7 +4490,7 @@ else:
                 data=pdf_data,
                 file_name=f"FINORA_Account_Summary_{current_user}.pdf",
                 mime="application/pdf",
-                use_container_width=True
+                width="stretch"
             )
 
         # FULL ACCOUNT BACKUP
@@ -3534,12 +4514,44 @@ else:
                 data=backup_data,
                 file_name=f"FINORA_Backup_{current_user}.db",
                 mime="application/octet-stream",
-                use_container_width=True
+                width="stretch"
             )
 
         else:
             st.error("Your personal database backup file could not be found.")
+        # PERSONAL DATA MANAGEMENT
+        st.divider()
+        st.subheader("🗑️ Personal Data Management")
 
+        st.write(
+            "Manage the personal transaction records stored in your account."
+        )
+
+        st.warning(
+            "Deleting all transactions is permanent. "
+            "Download a database backup before proceeding."
+        )
+
+        confirm_delete_all = st.checkbox(
+            "I understand that all my personal transactions will be permanently deleted.",
+            key="confirm_delete_all_transactions"
+        )
+
+        if st.button(
+            "Delete All My Transactions",
+            type="primary",
+            disabled=not confirm_delete_all,
+            width="stretch"
+        ):
+            try:
+                with connect(user_db_path(current_user)) as con:
+                    con.execute("DELETE FROM transactions")
+
+                st.success("All your personal transactions have been deleted.")
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"Unable to delete transactions: {e}")
         # RESTORE ACCOUNT BACKUP
         st.divider()
         st.subheader("♻️ Restore Account Backup")
@@ -3561,7 +4573,7 @@ else:
 
         if st.button(
             "Restore Database Backup",
-            use_container_width=True
+            width="stretch"
         ):
 
             if uploaded_backup is None:
@@ -3595,7 +4607,7 @@ else:
         if st.button(
             "Logout",
             type="primary",
-            use_container_width=True
+            width="stretch"
         ):
             st.session_state.pop("logged_in_user", None)
             st.rerun()
