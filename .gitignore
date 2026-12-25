@@ -1,9 +1,45 @@
+
+# Python environment and cache
 venv/
+.venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .ipynb_checkpoints/
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
 
-*.pkl
+# Local databases and user financial data
+*.db
+*.sqlite
+*.sqlite3
+auth.db
+personal_finance.db
+finora_analytics.db
+user_databases/
 
+# Dataset
 budgetwise_finance_dataset.csv
+
+# Generated files
+*.log
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
+
+
+# Private transaction-level reports
+reports/cleaned_transactions.csv
+reports/valid_inr_*.csv
+reports/budget_report.csv
+reports/forecast_training_data.csv
+reports/forecast_holdout_predictions.csv
+reports/monthly_expenses.csv
+reports/monthly_user_expenses.csv
+reports/unusual_transactions.csv
+reports/user_monthly_forecasts.csv
