@@ -1,0 +1,10 @@
+,value
+cleaned_rows,14201
+unique_users,150
+valid_rows,13797
+suspicious_rows,259
+negative_rows,145
+assumed_inr_rows,11309
+explicit_inr_rows,2172
+explicit_usd_rows,720
+invalid_date_rows_remaining,0
