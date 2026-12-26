@@ -119,13 +119,19 @@ FINORA incorporates machine learning techniques for financial forecasting and an
 
 ### Forecasting Model Evaluation
 
-The forecasting models were evaluated using a chronological training and testing split.
+The forecasting models were evaluated using a chronological training and testing split to preserve the time-series order.
+
+- **Training records:** 2,040
+- **Testing records:** 533
+- **Test period starts:** April 2024
 
 | Model | MAE (₹) | RMSE (₹) | R² |
 |---|---:|---:|---:|
-| Random Forest | 9,745.86 | 13,953.54 | -0.003 |
+| Random Forest | **9,745.86** | **13,953.54** | **-0.003** |
 | Linear Regression | 9,753.82 | 13,976.43 | -0.006 |
 | Naive Baseline | 13,302.95 | 19,823.31 | -1.02 |
+
+Random Forest achieved the lowest MAE and RMSE, improving MAE by approximately 26.7% compared with the naive baseline. However, the near-zero, slightly negative R² indicates limited predictive explanatory power. Therefore, the forecasting results should be interpreted with caution.
 
 **Evaluation Insight:**
 
