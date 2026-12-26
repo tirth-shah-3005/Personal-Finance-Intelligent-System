@@ -1,4 +1,4 @@
-import os, sqlite3, hashlib, secrets, hmac, uuid
+import os, re, sqlite3, hashlib, secrets, hmac, uuid
 from pathlib import Path
 from datetime import date
 
@@ -7,7 +7,6 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 import joblib
-from model_service import predict_next_month, detect_unusual_transaction
 from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -132,6 +131,13 @@ hr {border-color:#E8E4FF;}
     color: #25283D !important;
 }
 
+/* Chart tooltips: white text on a dark box */
+.stApp .js-plotly-plot .hoverlayer text,
+.stApp .js-plotly-plot .hoverlayer tspan {
+    fill: #FFFFFF !important;
+    color: #FFFFFF !important;
+}
+
 /* Main page headings and text */
 .stApp .main h1,
 .stApp .main h2,
@@ -226,7 +232,7 @@ def password_hash(password, salt):
 
 def register(username, password):
     username = username.strip().lower()
-    if not username or len(username) < 3: return False, "Username must contain at least 3 characters."
+    if not re.fullmatch(r"[a-z0-9_]{3,30}", username): return False, "Use 3-30 letters, numbers or underscores."
     if len(password) < 8: return False, "Use a password with at least 8 characters."
     salt = secrets.token_hex(16)
     try:
@@ -444,23 +450,6 @@ def delete_user_transaction(username, transaction_id):
 
 init_auth()
 
-def save_user_budget(username, month, category, budget_limit):
-    with connect(user_db_path(username)) as con:
-        con.execute("""
-            INSERT INTO budgets (month, category, budget_limit)
-            VALUES (?, ?, ?)
-            ON CONFLICT(month, category)
-            DO UPDATE SET budget_limit = excluded.budget_limit
-        """, (month, category, budget_limit))
-
-
-def load_user_budgets(username):
-    with connect(user_db_path(username)) as con:
-        return pd.read_sql_query(
-            "SELECT * FROM budgets ORDER BY month DESC, category",
-            con
-        )
-
 # Save overall monthly budget
 def save_monthly_budget(username, month, amount):
     init_user_db(username)
@@ -523,6 +512,7 @@ def kpi(label, value, hint, colour="purple"):
 def chart_layout(fig, height=360):
     fig.update_layout(
         template="plotly_white",
+        hoverlabel=dict(bgcolor="#25283D", font=dict(color="#FFFFFF")),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(255,255,255,.85)",
         font=dict(
@@ -600,7 +590,7 @@ st.sidebar.divider()
 if workspace == "Dataset Intelligence":
     page = st.sidebar.radio("DATASET EXPLORER", ["Dataset Overview", "Data Quality", "Category Analysis", "Monthly Trends", "Income vs Expenses", "Payment & Weekday Analysis", "Currency Analysis", "Expense Forecast", "Unusual Transactions", "Dataset Budget Analysis"])
 else:
-    page = st.sidebar.radio("MY FINANCE", ["Personal Dashboard", "Add Income / Expense", "Transaction History", "Spending Analytics", "Income vs Expense", "Budget Planner", "Savings Tracker", "Spending Alerts", "Personal Forecast","Financial Insights", "Financial Health", "Download Reports", "Account Settings"])
+    page = st.sidebar.radio("MY FINANCE", ["Personal Dashboard", "Add Income / Expense", "Transaction History", "Spending Analytics", "Income vs Expense", "Budget Planner", "Savings Tracker", "Spending Alerts", "Personal Forecast","Financial Insights", "Expense Comparison", "Financial Health", "Money Lessons", "Download Reports", "Account Settings"])
 st.sidebar.divider()
 st.sidebar.caption("Your personal workspace is stored separately from the Kaggle dataset.")
 if st.sidebar.button("Log out", width="stretch"):
@@ -785,15 +775,17 @@ if workspace == "Dataset Intelligence":
                 # Create lag-based features for every user
                 for user_id, group in monthly_user.groupby("user_id"):
 
-                    monthly_values = (
+                    # Months with no records stay missing (not zero)
+                    values = (
                         group.set_index("date")["amount_inr"]
-                        .reindex(all_months, fill_value=0)
-                        .astype(float)
+                        .reindex(all_months)
+                        .to_numpy(dtype=float)
                     )
 
-                    values = monthly_values.to_numpy(dtype=float)
-
                     for i in range(3, len(values)):
+                        if np.isnan(values[i - 3:i + 1]).any():
+                            continue
+
                         evaluation_records.append({
                             "user_id": user_id,
                             "target_date": all_months[i],
@@ -1005,11 +997,11 @@ if workspace == "Dataset Intelligence":
                 for user_id, group in monthly_user.groupby("user_id"):
 
                     # Select only the numeric expense column before reindexing
-                    monthly_values = (group.set_index("date")["amount_inr"].reindex(all_months, fill_value=0).astype(float) )
+                    monthly_values = (group.set_index("date")["amount_inr"].reindex(all_months).astype(float) )
 
                     values = monthly_values.tail(3).to_numpy(dtype=float)
 
-                    if len(values) < 3:
+                    if len(values) < 3 or np.isnan(values).any():
                         continue
 
                     features = pd.DataFrame([{
@@ -1042,9 +1034,12 @@ if workspace == "Dataset Intelligence":
 
                     next_month = latest_month + pd.DateOffset(months=1)
 
-                    # Historical dataset-level expenses
+                    # History for the same users who have a forecast
+                    matched = forecast_data[
+                        forecast_data["user_id"].isin(forecast_df["user_id"])
+                    ]
                     historical = (
-                        forecast_data
+                        matched
                         .groupby(pd.Grouper(key="date", freq="MS"))
                         ["amount_inr"]
                         .sum()
@@ -1138,7 +1133,6 @@ if workspace == "Dataset Intelligence":
             except Exception as error:
                 st.error(f"Forecast could not be generated: {error}")
 
-                st.caption("Forecast period is the month after the latest month in the dataset, not the current calendar month.")
     
     elif page == "Unusual Transactions":
         hero(
@@ -1322,13 +1316,14 @@ if workspace == "Dataset Intelligence":
                 fill_value=0
             ).sort_index()
 
-            if pivot.empty:
+            if len(pivot) < 2:
                 empty_state("Insufficient monthly expense data.")
 
             else:
                 # Calculate benchmark using latest 3 months
                 latest_month = pivot.index[-1]
-                recent_months = pivot.tail(3)
+                # Three months before the latest one
+                recent_months = pivot.iloc[-4:-1]
 
                 suggested = recent_months.mean() * 1.10
                 actual = pivot.iloc[-1]
@@ -1442,7 +1437,7 @@ if workspace == "Dataset Intelligence":
 
                 st.info(
                     "Benchmark methodology: Average spending across "
-                    "the latest three available months + 10%. "
+                    "the three months before the latest month + 10%. "
                     "This is a dataset-level historical benchmark, "
                     "not a personalized budget recommendation."
                 )
@@ -1456,9 +1451,8 @@ if workspace == "Dataset Intelligence":
 else:
     # All data below comes ONLY from this logged-in user's SQLite database.
     u = user_df.copy()
-    if not u.empty:
-        u["date"] = pd.to_datetime(u["date"], errors="coerce")
-        u["amount_inr"] = pd.to_numeric(u["amount_inr"], errors="coerce")
+    u["date"] = pd.to_datetime(u["date"], errors="coerce")
+    u["amount_inr"] = pd.to_numeric(u["amount_inr"], errors="coerce")
     ue = u[u.transaction_type=="expense"].copy() if not u.empty else pd.DataFrame(columns=["date","category","amount_inr","payment_mode","notes"])
     ui = u[u.transaction_type=="income"].copy() if not u.empty else pd.DataFrame(columns=["date","category","amount_inr"])
     total_i=float(ui.amount_inr.sum()) if not ui.empty else 0.0
@@ -3109,9 +3103,15 @@ else:
             subset=["date", "amount_inr"]
         )
 
+        # Leave out the unfinished current month
+        this_month = pd.Timestamp.today().to_period("M").to_timestamp()
+        personal_expenses = personal_expenses[
+            personal_expenses["date"] < this_month
+        ]
+
         if personal_expenses.empty:
             empty_state(
-                "Add expense transactions to generate your personal forecast."
+                "Add expenses from a completed month to generate your personal forecast."
             )
 
         else:
@@ -4271,6 +4271,40 @@ else:
                     savings_score + expense_score + cashflow_score
                 )
 
+                # Bonus and penalty points, based on completed months only
+                base_score = health_score
+                adjustments = []
+
+                last_month = current_month - 1
+                expense_months = ue["date"].dt.to_period("M")
+                last_spent = ue.loc[expense_months == last_month, "amount_inr"].sum()
+                earlier_spent = ue.loc[expense_months == last_month - 1, "amount_inr"].sum()
+
+                if last_spent > 0 and earlier_spent > 0:
+                    trend = (last_spent - earlier_spent) / earlier_spent * 100
+
+                    if trend <= -10:
+                        adjustments.append((10, f"Spending fell {-trend:.1f}% last month"))
+                    elif trend < 0:
+                        adjustments.append((5, f"Spending fell {-trend:.1f}% last month"))
+                    elif trend > 25:
+                        adjustments.append((-10, f"Spending rose {trend:.1f}% last month"))
+                    elif trend > 10:
+                        adjustments.append((-5, f"Spending rose {trend:.1f}% last month"))
+
+                saved_budgets, _ = load_budgets(current_user)
+                budget = saved_budgets.get(str(last_month))
+
+                if budget and last_spent > 0:
+                    if last_spent <= budget:
+                        adjustments.append((5, "Stayed within last month's budget"))
+                    else:
+                        adjustments.append((-5, "Exceeded last month's budget"))
+
+                health_score = max(
+                    0, min(100, base_score + sum(p for p, _ in adjustments))
+                )
+
                 st.metric(
                     "Your Financial Health Score",
                     f"{health_score}/100"
@@ -4287,7 +4321,28 @@ else:
                 else:
                     st.warning("Your current financial position needs improvement.")
 
+                st.markdown("#### Bonus and penalty points")
+                st.write(f"Base score: **{base_score}/100**")
+
+                for points, reason in adjustments:
+                    if points > 0:
+                        st.success(f"Bonus +{points}: {reason}")
+                    else:
+                        st.error(f"Penalty {points}: {reason}")
+
+                if not adjustments:
+                    st.info(
+                        "No bonus or penalty yet. Record expenses for the last two "
+                        "completed months, or set a budget for last month."
+                    )
+
                 with st.expander("How is this score calculated?"):
+                    st.write(
+                        "Spending down 10% or more: +10. Down less than 10%: +5. "
+                        "Up more than 10%: -5. Up more than 25%: -10."
+                    )
+                    st.write("Within last month's budget: +5. Over it: -5.")
+                    st.write("The final score stays between 0 and 100.")
                     st.write("Savings Rate: Maximum 40 points")
                     st.write("Expense-to-Income Ratio: Maximum 40 points")
                     st.write("Positive Net Cash Flow: 20 points")
@@ -4300,6 +4355,164 @@ else:
                 "Financial insights are calculated from your recorded "
                 "transactions. Results may change as you add more data."
             )
+
+    elif page == "Expense Comparison":
+        hero(
+            "Expense Comparison",
+            "Compare your daily, weekly, monthly and yearly spending."
+        )
+
+        data = ue.dropna(subset=["date", "amount_inr"]).copy()
+
+        if data.empty:
+            empty_state("Add expense transactions to compare your spending.")
+
+        else:
+            view = st.radio(
+                "View expenses by",
+                ["Daily", "Weekly", "Monthly", "Yearly"],
+                index=2,
+                horizontal=True
+            )
+
+            code, label_format = {
+                "Daily": ("D", "%d %b %Y"),
+                "Weekly": ("W", "Week of %d %b %Y"),
+                "Monthly": ("M", "%b %Y"),
+                "Yearly": ("Y", "%Y")
+            }[view]
+
+            # Only periods that have records are listed
+            totals = (
+                data.groupby(data["date"].dt.to_period(code))["amount_inr"]
+                .sum()
+                .sort_index()
+            )
+
+            table = pd.DataFrame({
+                "Period": [p.start_time.strftime(label_format) for p in totals.index],
+                "Expenses": totals.values
+            })
+            table["Change"] = table["Expenses"].diff()
+            table["Change (%)"] = table["Expenses"].pct_change() * 100
+
+            latest = table.iloc[-1]
+
+            a, b, c = st.columns(3)
+            a.metric(f"Latest: {latest['Period']}", money(latest["Expenses"]))
+            b.metric(f"{view} average", money(table["Expenses"].mean()))
+            c.metric(
+                "Change vs previous record",
+                f"{latest['Change (%)']:+.1f}%"
+                if pd.notna(latest["Change (%)"]) else "N/A"
+            )
+
+            fig = px.bar(
+                table.tail(30),
+                x="Period",
+                y="Expenses",
+                title=f"{view} expenses (latest 30 recorded periods)",
+                color_discrete_sequence=["#7657F6"]
+            )
+            st.plotly_chart(chart_layout(fig), width="stretch")
+
+            st.dataframe(table.round(2), width="stretch", hide_index=True)
+            st.caption(
+                "The latest period may still be in progress. Periods with no "
+                "records are left out, not counted as zero."
+            )
+
+            st.divider()
+            st.subheader("Month-wise comparison across years")
+
+            data["Year"] = data["date"].dt.year.astype(str)
+            data["Month"] = data["date"].dt.month
+
+            by_month = (
+                data.groupby(["Month", "Year"], as_index=False)["amount_inr"]
+                .sum()
+                .sort_values(["Month", "Year"])
+            )
+            by_month["Month name"] = pd.to_datetime(
+                by_month["Month"], format="%m"
+            ).dt.strftime("%b")
+
+            fig = px.bar(
+                by_month,
+                x="Month name",
+                y="amount_inr",
+                color="Year",
+                barmode="group",
+                category_orders={"Month name": [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+                ]},
+                labels={"amount_inr": "Expenses (INR)", "Month name": "Month"}
+            )
+            st.plotly_chart(chart_layout(fig), width="stretch")
+
+            st.subheader("Year-wise summary")
+
+            yearly = data.groupby("Year").agg(
+                Total=("amount_inr", "sum"),
+                Months=("Month", "nunique")
+            ).reset_index()
+            yearly["Average per recorded month"] = (
+                yearly["Total"] / yearly["Months"]
+            )
+
+            st.dataframe(yearly.round(2), width="stretch", hide_index=True)
+            st.caption(
+                "Years can have different numbers of recorded months, so compare "
+                "the monthly average rather than only the total."
+            )
+
+    elif page == "Money Lessons":
+        hero(
+            "Money Lessons",
+            "Short case studies of well-known investors, linked to your own records."
+        )
+
+        if total_i > 0:
+            rate = balance / total_i * 100
+
+            if rate >= 20:
+                st.success(f"Your review: you have kept {rate:.1f}% of your recorded income. That is a strong habit.")
+            elif rate > 0:
+                st.info(f"Your review: you have kept {rate:.1f}% of your recorded income. Try raising it gradually.")
+            else:
+                st.warning("Your review: your recorded expenses use up all of your recorded income.")
+        else:
+            st.info("Add income and expenses to get a review of your savings habit.")
+
+        case_studies = [
+            (
+                "Warren Buffett: live below your means",
+                "One of the best-known investors in the world, he bought a house "
+                "in Omaha in 1958 for about \\$31,500 and kept living in it for "
+                "decades, even after becoming a billionaire.",
+                "A rise in income does not have to mean a rise in spending."
+            ),
+            (
+                "John Bogle: keep costs low",
+                "He founded Vanguard in 1975 and launched one of the first index "
+                "funds for ordinary investors, built around low fees.",
+                "Small recurring costs add up, so review subscriptions and charges."
+            ),
+            (
+                "Ronald Read: patience and consistency",
+                "A janitor and petrol station worker in Vermont, he saved and "
+                "invested for decades and left about \\$8 million when he died in 2014.",
+                "Regular saving over a long time can matter more than a high salary."
+            )
+        ]
+
+        for title, story, lesson in case_studies:
+            with st.expander(title):
+                st.write(story)
+                st.markdown(f"**Lesson:** {lesson}")
+
+        st.caption("For learning only. This is not investment advice.")
 
     elif page == "Download Reports":
         hero("Download Your Reports", "Export only your own transactions and personal summaries.")
@@ -4617,7 +4830,7 @@ else:
 
         st.markdown(
             "<div style='text-align:center;color:#8887A5;font-size:12px'>"
-            "💎 FINORA · AI-Powered Personal Finance Intelligence · "
+            "💎 FINORA · Personal Finance Intelligence · "
             "Python · Pandas · Plotly · Streamlit · SQLite"
             "</div>",
             unsafe_allow_html=True
